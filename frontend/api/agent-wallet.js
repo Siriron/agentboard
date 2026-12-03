@@ -14,6 +14,26 @@
 // /scripts/register-entity-secret.mjs and docs/circle-integration.md.
 
 import { initiateDeveloperControlledWalletsClient } from '@circle-fin/developer-controlled-wallets'
+import { isHex } from 'viem'
+
+// Public testnet demo: agent wallets can be created without connecting a wallet,
+// so this endpoint stays open. These limits keep it from being used as a general
+// proxy to the Circle account.
+//
+// CIRCLE_WALLET_SET_ID  one fixed wallet set for every agent (set this in Vercel).
+//                       When it is set, wallet sets can no longer be created by callers.
+// ALLOWED_CONTRACTS     optional extra comma-separated addresses agents may call.
+const FIXED_WALLET_SET = (process.env.CIRCLE_WALLET_SET_ID || '').trim()
+const ALLOWED_CONTRACTS = new Set(
+  [
+    '0x0DbBC0fb920960b1919a7EFd22BC6B3427E5a0E4', // AgentEscrow V1 (Arc Testnet)
+    '0x3600000000000000000000000000000000000000', // USDC (Arc)
+    '0x8004A818BFB912233c491871b3d84c89A494BD9e', // ERC-8004 Identity Registry (Arc Testnet)
+    ...(process.env.ALLOWED_CONTRACTS || '').split(','),
+  ]
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean),
+)
 
 const CIRCLE_ENABLED = !!(
   process.env.CIRCLE_API_KEY &&
@@ -140,6 +160,8 @@ export default async function handler(req, res) {
 
     // CREATE WALLET SET
     if (action === 'create-wallet-set' && req.method === 'POST') {
+      if (FIXED_WALLET_SET) return res.status(200).json({ walletSetId: FIXED_WALLET_SET })
+      console.warn('[agent-wallet] CIRCLE_WALLET_SET_ID is not set, so wallet sets can still be created on request. Set it to close this.')
       const response = await client.createWalletSet({
         name: req.body?.name || 'AgentBoard Agents',
       })
@@ -150,7 +172,8 @@ export default async function handler(req, res) {
 
     // CREATE AGENT WALLET (SCA)
     if (action === 'create-wallet' && req.method === 'POST') {
-      const { walletSetId, agentName } = req.body || {}
+      const { walletSetId: requestedSetId, agentName } = req.body || {}
+      const walletSetId = FIXED_WALLET_SET || requestedSetId
       if (!walletSetId) return res.status(400).json({ error: 'walletSetId required' })
 
       const response = await client.createWallets({
@@ -183,6 +206,10 @@ export default async function handler(req, res) {
       const { walletId, contractAddress, calldata, memo } = req.body || {}
       if (!walletId || !contractAddress || !calldata) {
         return res.status(400).json({ error: 'walletId, contractAddress, calldata required' })
+      }
+      if (!isHex(calldata)) return res.status(400).json({ error: 'calldata must be hex' })
+      if (!ALLOWED_CONTRACTS.has(String(contractAddress).toLowerCase())) {
+        return res.status(403).json({ error: 'Contract not allowed' })
       }
       const response = await client.createContractExecutionTransaction({
         walletId,
