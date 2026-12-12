@@ -47,6 +47,7 @@ jobs:
         working-directory: frontend
         env:
           DATA_DIR: ${{ github.workspace }}/data-out
+          INDEXER_BUDGET_MS: '540000'
         run: node scripts/indexer/run.mjs
 
       - name: Publish snapshots
