@@ -58,7 +58,7 @@ async function mapLimit(items, limit, fn) {
 
 /** Run one indexing pass. Returns a summary. Throws when nothing could be read. */
 export async function runIndexer(opts = {}) {
-  const o = { ...DEFAULTS, dataDir: 'data', budgetMs: 270_000, log: () => {}, now: () => Math.floor(Date.now() / 1000), ...opts }
+  const o = { ...DEFAULTS, dataDir: 'data', budgetMs: 270_000, paceMs: 0, log: () => {}, now: () => Math.floor(Date.now() / 1000), ...opts }
   const addresses = { kernel: o.addresses.kernel, router: o.addresses.router, board: o.addresses.board }
   const stateFile = path.join(o.dataDir, 'state.json')
   const started = Date.now()
@@ -73,7 +73,8 @@ export async function runIndexer(opts = {}) {
 
   let from = BigInt(state.lastBlock) + 1n
   let stepIdx = 0
-  let chunks = 0, events = 0, failed = false
+  let chunks = 0, events = 0, failed = false, lastError = ''
+  const fail = (where, err) => { failed = true; lastError = `${where}: ${String(err?.details ?? err?.shortMessage ?? err?.message ?? err).replace(/\s+/g, ' ').slice(0, 160)}`; o.log(lastError) }
   const times = new Map()
 
   // Always attempt one chunk; after that, stop when the time budget is spent or a read failed.
@@ -87,10 +88,10 @@ export async function runIndexer(opts = {}) {
       // smallest range failed: back off a few times before giving up on this run
       let ok = false
       for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
-        await sleep(o.retryDelayMs ?? 1500 * attempt)
+        await sleep(o.retryDelayMs ?? 2000 * attempt * attempt)
         try { logs = await client.getLogs({ address: [addresses.kernel, addresses.router, addresses.board], fromBlock: from, toBlock: to }); ok = true } catch { /* retry */ }
       }
-      if (!ok) { o.log(`giving up at block ${from}: ${err?.shortMessage ?? err?.message ?? err}`); failed = true; break }
+      if (!ok) { fail(`getLogs ${from}-${to}`, err); break }
     }
 
     const decoded = []
@@ -106,7 +107,7 @@ export async function runIndexer(opts = {}) {
         const blk = await client.getBlock({ blockNumber: b })
         times.set(b, Number(blk.timestamp))
       })
-    } catch (err) { o.log(`timestamps failed at ${from}: ${err?.shortMessage ?? err?.message ?? err}`); failed = true; break }
+    } catch (err) { fail(`block timestamps near ${from}`, err); break }
 
     applyEvents(state, decoded.map(d => ({ name: d.name, args: d.args, block: d.block, logIndex: d.logIndex, t: times.get(d.blockNumber) })))
     state.lastBlock = String(to)
@@ -114,16 +115,17 @@ export async function runIndexer(opts = {}) {
     chunks += 1
     events += decoded.length
     if (chunks % 20 === 0) writeAtomic(stateFile, json(state)) // resumable progress during a long backfill
+    if (o.paceMs) await sleep(o.paceMs)
   }
 
   if (chunks === 0 && failed) throw new Error('no blocks could be read from any RPC; nothing was written')
 
   const behind = BigInt(state.lastBlock) < head
   const now = o.now()
-  const snaps = buildSnapshots(state, now, { head: String(head), behind })
+  const snaps = buildSnapshots(state, now, { head: String(head), behind, ...(lastError ? { lastError } : {}) })
   for (const [name, body] of Object.entries(snaps)) writeAtomic(path.join(o.dataDir, 'snapshots', name), json(body))
   writeAtomic(stateFile, json(state))
-  return { chunks, events, head: String(head), lastBlock: state.lastBlock, behind, jobs: Object.keys(state.jobs).length, listings: Object.keys(state.listings).length }
+  return { chunks, events, head: String(head), lastBlock: state.lastBlock, behind, lastError, jobs: Object.keys(state.jobs).length, listings: Object.keys(state.listings).length }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -133,6 +135,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     rpcUrls: env.ARC_RPC_URLS ? env.ARC_RPC_URLS.split(',').map(s => s.trim()).filter(Boolean) : DEFAULTS.rpcUrls,
     fromBlock: BigInt(env.INDEXER_FROM_BLOCK || DEFAULTS.fromBlock),
     budgetMs: Number(env.INDEXER_BUDGET_MS || 270_000),
+    paceMs: Number(env.INDEXER_PACE_MS || 250),
     log: m => console.log(`[indexer] ${m}`),
   }).then(r => { console.log(`[indexer] done ${JSON.stringify(r)}`) }).catch(err => { console.error(`[indexer] failed: ${err?.message ?? err}`); process.exit(1) })
 }

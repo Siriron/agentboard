@@ -24,7 +24,7 @@ function mkLog(abi: Abi, address: string, eventName: string, args: Record<string
 }
 
 interface Mock { url: string; ranges: Array<[number, number]>; close: () => Promise<void>; setHead: (n: number) => void; setDown: (v: boolean) => void; chain: { id: number } }
-async function startMock(logs: RawLog[], head: number, maxRange = 30_000): Promise<Mock> {
+async function startMock(logs: RawLog[], head: number, maxRange = 30_000, failFrom?: number): Promise<Mock> {
   const m = { ranges: [] as Array<[number, number]>, head, down: false, chain: { id: 5042 } }
   const server = http.createServer((req, res) => {
     let body = ''
@@ -41,6 +41,7 @@ async function startMock(logs: RawLog[], head: number, maxRange = 30_000): Promi
             const f = (r.params as [{ fromBlock: string; toBlock: string }])[0]
             const from = parseInt(f.fromBlock, 16), to = parseInt(f.toBlock, 16)
             m.ranges.push([from, to])
+            if (failFrom !== undefined && from >= failFrom) return err('rate limited')
             if (to - from + 1 > maxRange) return err('query exceeds max block range')
             return ok(logs.filter(l => { const b = parseInt(l.blockNumber, 16); return b >= from && b <= to }))
           }
@@ -146,6 +147,16 @@ describe('runIndexer against a mock Arc RPC', () => {
     await rpc.close()
     expect(r.behind).toBe(true)
     expect(read('snapshots/meta.json').behind).toBe(true)
+  })
+
+  it('keeps progress and records why it stopped when a later range cannot be read', async () => {
+    const rpc = await startMock([created(150)], 200_000, 30_000, 31_000)
+    const r = await runIndexer({ ...base(rpc), steps: [10_000n] })
+    await rpc.close()
+    expect(r.behind).toBe(true)
+    expect(r.lastError).toMatch(/getLogs 40100-50099/)
+    expect(r.lastBlock).toBe('40099')
+    expect(read('snapshots/meta.json').lastError).toMatch(/rate limited/)
   })
 
   it('uses the same contract addresses as the app', () => {
