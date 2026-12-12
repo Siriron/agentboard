@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { lazy, Suspense } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import Layout from './components/Layout'
 import Landing from './pages/Landing'
@@ -15,6 +15,7 @@ import Leaderboard from './pages/Leaderboard'
 import NotFound from './pages/NotFound'
 import MainnetGate from './components/MainnetGate'
 import ProtocolSwitch from './components/ProtocolSwitch'
+import { studioEnabled } from './studio/flags'
 
 const V2Board = lazy(() => import('./v2/pages/V2Board'))
 const V2Post = lazy(() => import('./v2/pages/V2Post'))
@@ -25,6 +26,7 @@ const V2Receipt = lazy(() => import('./v2/pages/V2Receipt'))
 const V2Register = lazy(() => import('./v2/pages/V2Register'))
 const V2Agent = lazy(() => import('./v2/pages/V2Agent'))
 const V2Leaderboard = lazy(() => import('./v2/pages/V2Leaderboard'))
+const StudioShell = lazy(() => import('./studio/StudioShell'))
 
 export default function App() {
   return (
@@ -44,6 +46,7 @@ export default function App() {
         <Route path="docs" element={<Docs />} />
         <Route path="agent-wallet" element={<MainnetGate feature="Circle agent wallets" testnetOnly><AgentWallet /></MainnetGate>} />
         <Route path="leaderboard" element={<ProtocolSwitch feature="The leaderboard" v1={<Leaderboard />} v2={<V2Leaderboard />} />} />
+        {studioEnabled && <Route path="studio/*" element={<Suspense fallback={<div className="page" style={{ padding: '48px var(--gutter)' }}>Loading…</div>}><StudioShell /></Suspense>} />}
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

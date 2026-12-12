@@ -7,6 +7,7 @@ import { useNetwork } from '../hooks/useNetwork'
 import { protocolFor } from '../lib/networks'
 import ThemeSwitch from './ThemeSwitch'
 import NetworkSwitch from './NetworkSwitch'
+import { studioEnabled } from '../studio/flags'
 import { formatAddress, getPublicClient, CONTRACT_ADDRESS, CONTRACT_ABI } from '../lib/arc'
 import { Menu, X, Wallet, ChevronDown, AlertTriangle, LayoutList, FilePlus2, Bot, Trophy, LayoutDashboard, Fingerprint, BookOpen, User, Copy, LogOut, Repeat } from 'lucide-react'
 
@@ -118,12 +119,13 @@ export default function Layout() {
     { to: '/dashboard', label: 'Dashboard' },
     { to: '/register', label: 'Register' },
     { to: '/docs', label: 'Docs' },
+    ...(studioEnabled ? [{ to: '/studio', label: 'Studio' }] : []),
   ]
   // Agent Wallet is Circle-managed and testnet-only; every other link exists on both networks.
   const navLinks = (network.features.circleAgentWallets ? allNavLinks : allNavLinks.filter(l => l.to !== '/agent-wallet'))
     .map(l => (netKey === 'mainnet' && l.to === '/post' ? { ...l, label: 'Post Listing' } : l))
 
-  const NAV_ICONS = { '/board': LayoutList, '/post': FilePlus2, '/agent-wallet': Bot, '/leaderboard': Trophy, '/dashboard': LayoutDashboard, '/register': Fingerprint, '/docs': BookOpen }
+  const NAV_ICONS = { '/board': LayoutList, '/post': FilePlus2, '/agent-wallet': Bot, '/leaderboard': Trophy, '/dashboard': LayoutDashboard, '/register': Fingerprint, '/docs': BookOpen, '/studio': LayoutDashboard }
   const isTestnet = netKey === 'testnet'
   const copyAddress = () => { try { navigator.clipboard?.writeText(activeAddress) } catch { /* clipboard blocked */ } setMenuOpen(false) }
   const navStyle = ({ isActive }) => ({

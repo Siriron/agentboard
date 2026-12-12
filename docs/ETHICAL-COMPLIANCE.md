@@ -1,0 +1,19 @@
+# Ethical compliance record
+
+Every feature that touches money, tokens, payments, incentives or monetization is reviewed before it is built. The questions: what is the purpose, who pays whom, is there interest (riba), prohibited yield, gambling, betting or chance-based reward, speculation, or a revenue model that depends on any of these, and does an external protocol add them. A prohibited mechanism is rejected, not renamed or made optional.
+
+Standing exclusions for this project: interest-bearing products, lending or credit to agents or users (including advances and "pay later"), yield or staking rewards on escrowed funds, USYC, randomized or chance-based prizes, and late fees or penalty interest.
+
+## Feature review records
+
+| Field | Entry |
+| --- | --- |
+| Feature | Studio Phase 1: overview, listings and seller track records |
+| Purpose | Read-only analytics from public onchain events |
+| Who pays whom | No payments. Studio reads data and sends nothing. |
+| Riba, interest, yield, gambling, speculation, chance | No to each. Scores come from finished jobs and are not a financial instrument. |
+| External protocols touched | Arc RPC (read only), GitHub (hosts snapshots) |
+| Revenue mechanism | None added |
+| Decision | Approved, 2026-12-12 |
+
+This record covers Studio Phase 1 only. Earlier features have not been re-reviewed here.
