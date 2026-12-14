@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+    inputs:
+      budget_ms:
+        description: 'Time budget for this run in milliseconds (use a large value for a full rebuild; max about 1900000)'
+        required: false
+        default: '540000'
 
 permissions:
   contents: write
@@ -18,7 +23,7 @@ concurrency:
 jobs:
   index:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -47,7 +52,7 @@ jobs:
         working-directory: frontend
         env:
           DATA_DIR: ${{ github.workspace }}/data-out
-          INDEXER_BUDGET_MS: '540000'
+          INDEXER_BUDGET_MS: ${{ inputs.budget_ms || '540000' }}
         run: node scripts/indexer/run.mjs
 
       - name: Publish snapshots
