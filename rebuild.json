@@ -1,1 +1,1 @@
-{"lastBlock":"30138499","head":"36289246","updatedAt":1797236089,"lastError":"getLogs 30138500-30138999: rate limit exceeded","stats":{"batches":58,"stepDowns":5,"retries":18,"rpcMs":26948,"sleepMs":42000,"errors":{"requested range too large":1,"rate limit exceeded":23}}}
+{"lastBlock":"30237999","head":"36306474","updatedAt":1797244671,"lastError":"getLogs 30238000-30238499: rate limit exceeded","stats":{"batches":32,"stepDowns":4,"retries":11,"rpcMs":12047,"sleepMs":28000,"errors":{"requested range too large":1,"rate limit exceeded":15}}}
