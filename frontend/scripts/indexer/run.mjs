@@ -58,7 +58,7 @@ async function mapLimit(items, limit, fn) {
 
 /** Run one indexing pass. Returns a summary. Throws when nothing could be read. */
 export async function runIndexer(opts = {}) {
-  const o = { ...DEFAULTS, dataDir: 'data', budgetMs: 270_000, paceMs: 0, concurrency: 3, log: () => {}, now: () => Math.floor(Date.now() / 1000), ...opts }
+  const o = { ...DEFAULTS, dataDir: 'data', budgetMs: 270_000, paceMs: 0, concurrency: 2, log: () => {}, now: () => Math.floor(Date.now() / 1000), ...opts }
   const addresses = { kernel: o.addresses.kernel, router: o.addresses.router, board: o.addresses.board }
   const stateFile = path.join(o.dataDir, 'state.json')
   const started = Date.now()
@@ -67,7 +67,8 @@ export async function runIndexer(opts = {}) {
   if (!state) { o.log('starting from a fresh state'); state = emptyState({ chainId: o.chainId, fromBlock: o.fromBlock, addresses }) }
 
   // A range or rate-limit error means "ask for less", so it must not wait for every backup endpoint to time out first.
-  const rangeError = err => /range|limit|exceed|too (many|large)|response size|max results|more than/i.test(String(err?.details ?? err?.shortMessage ?? err?.message ?? ''))
+  // Only a clear "range too large" answer skips the backups. Rate limits, timeouts and server errors should try the next endpoint.
+  const rangeError = err => { const m = String(err?.details ?? err?.shortMessage ?? err?.message ?? ''); return !/rate|429|timeout|timed out|unavailable|capacity/i.test(m) && /\brange\b|too many (results|logs)|too large|response size|query returned more than|more than \d+ results/i.test(m) }
   const client = createPublicClient({
     transport: fallback(o.rpcUrls.map(u => http(u, { timeout: 15_000, retryCount: 0 })), { retryCount: 1, shouldThrow: rangeError }),
   })
@@ -78,9 +79,10 @@ export async function runIndexer(opts = {}) {
   const addrs = [addresses.kernel, addresses.router, addresses.board]
   const fetchRange = (a, b) => client.getLogs({ address: addrs, fromBlock: a, toBlock: b })
   let from = BigInt(state.lastBlock) + 1n
-  let stepIdx = 0, okStreak = 0
+  let stepIdx = 0, okStreak = 0, recoverAfter = 12 // doubles each time a recovery is attempted, so a limit that keeps biting is not probed constantly
   let chunks = 0, events = 0, failed = false, lastError = ''
-  const stats = { batches: 0, stepDowns: 0, retries: 0, rpcMs: 0 }
+  const stats = { batches: 0, stepDowns: 0, retries: 0, rpcMs: 0, sleepMs: 0, errors: {} }
+  const note = err => { const m = String(err?.details ?? err?.shortMessage ?? err?.message ?? err).replace(/\s+/g, ' ').slice(0, 90); stats.errors[m] = (stats.errors[m] ?? 0) + 1; if (Object.keys(stats.errors).length > 6) delete stats.errors[Object.keys(stats.errors)[0]] }
   const fail = (where, err) => { failed = true; lastError = `${where}: ${String(err?.details ?? err?.shortMessage ?? err?.message ?? err).replace(/\s+/g, ' ').slice(0, 160)}`; o.log(lastError) }
   const times = new Map()
 
@@ -105,12 +107,15 @@ export async function runIndexer(opts = {}) {
       } else {
         clean = false
         const err = settled[i].reason
+        note(err)
         if (stepIdx < o.steps.length - 1) { stepIdx += 1; stats.stepDowns += 1; okStreak = 0; o.log(`range ${a}-${b} failed, trying ${o.steps[stepIdx]} blocks`); break }
         let ok = false // smallest range failed: back off a few times before giving up on this run
         for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
           stats.retries += 1
-          await sleep(o.retryDelayMs ?? 2000 * attempt * attempt)
-          try { logs = await fetchRange(a, b); ok = true } catch { /* retry */ }
+          const wait = o.retryDelayMs ?? 2000 * attempt
+          stats.sleepMs += wait
+          await sleep(wait)
+          try { logs = await fetchRange(a, b); ok = true } catch (e2) { note(e2) }
         }
         if (!ok) { fail(`getLogs ${a}-${b}`, err); break }
       }
@@ -138,7 +143,7 @@ export async function runIndexer(opts = {}) {
       if (chunks % 20 === 0) writeAtomic(stateFile, json(state)) // resumable progress during a long backfill
     }
     // After a clean stretch, try larger ranges again.
-    if (clean && !failed) { okStreak += ranges.length; if (okStreak >= 6 && stepIdx > 0) { stepIdx -= 1; okStreak = 0 } }
+    if (clean && !failed) { okStreak += ranges.length; if (okStreak >= recoverAfter && stepIdx > 0) { stepIdx -= 1; okStreak = 0; recoverAfter = Math.min(recoverAfter * 2, 400) } }
     if (o.paceMs) await sleep(o.paceMs)
   }
 
@@ -167,7 +172,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     rpcUrls: env.ARC_RPC_URLS ? env.ARC_RPC_URLS.split(',').map(s => s.trim()).filter(Boolean) : DEFAULTS.rpcUrls,
     fromBlock: BigInt(env.INDEXER_FROM_BLOCK || DEFAULTS.fromBlock),
     budgetMs: Number(env.INDEXER_BUDGET_MS || 270_000),
-    paceMs: Number(env.INDEXER_PACE_MS || 250),
+    paceMs: Number(env.INDEXER_PACE_MS || 100),
+    concurrency: Number(env.INDEXER_CONCURRENCY || 2),
     log: m => console.log(`[indexer] ${m}`),
   }).then(r => { console.log(`[indexer] done ${JSON.stringify(r)}`) }).catch(err => { console.error(`[indexer] failed: ${err?.message ?? err}`); process.exit(1) })
 }

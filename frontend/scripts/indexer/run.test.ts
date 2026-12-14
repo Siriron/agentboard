@@ -208,8 +208,26 @@ describe('runIndexer against a mock Arc RPC', () => {
     const r = await runIndexer({ ...base(rpc), steps: [30_000n, 10_000n, 2_000n], budgetMs: 60_000 })
     await rpc.close()
     expect(r.stats.stepDowns).toBeGreaterThanOrEqual(2)
-    expect(rpc.ranges.some(([f, t]) => f > 20_000 && t - f + 1 >= 10_000)).toBe(true)
+    expect(rpc.ranges.some(([f, t]) => f > 40_000 && t - f + 1 >= 10_000)).toBe(true)
     expect(r.lastBlock).toBe('200000')
+  })
+
+  it('treats rate limits as a reason to try another endpoint, not as a range error', async () => {
+    const limited = await startMock([created(150)], 3_000, 30_000, 0) // every getLogs answers "rate limited"
+    const healthy = await startMock([created(150)], 3_000)
+    const r = await runIndexer({ ...base(limited), rpcUrls: [limited.url, healthy.url], steps: [1_000n] })
+    const asked = healthy.ranges.length
+    await limited.close(); await healthy.close()
+    expect(asked).toBeGreaterThan(0)
+    expect(r.lastBlock).toBe('3000')
+  })
+
+  it('counts the errors it saw so a slow run can be diagnosed', async () => {
+    const rpc = await startMock([created(150)], 20_000, 30_000, undefined, { rejectLargeBelow: 10_000 })
+    const r = await runIndexer({ ...base(rpc), steps: [30_000n, 2_000n] })
+    await rpc.close()
+    expect(Object.keys(r.stats.errors).join(' ')).toMatch(/range/)
+    expect(Object.values(r.stats.errors as Record<string, number>).reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
   })
 
   it('reports how the run went', async () => {
