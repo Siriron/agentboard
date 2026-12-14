@@ -58,7 +58,7 @@ async function mapLimit(items, limit, fn) {
 
 /** Run one indexing pass. Returns a summary. Throws when nothing could be read. */
 export async function runIndexer(opts = {}) {
-  const o = { ...DEFAULTS, dataDir: 'data', budgetMs: 270_000, paceMs: 0, log: () => {}, now: () => Math.floor(Date.now() / 1000), ...opts }
+  const o = { ...DEFAULTS, dataDir: 'data', budgetMs: 270_000, paceMs: 0, concurrency: 3, log: () => {}, now: () => Math.floor(Date.now() / 1000), ...opts }
   const addresses = { kernel: o.addresses.kernel, router: o.addresses.router, board: o.addresses.board }
   const stateFile = path.join(o.dataDir, 'state.json')
   const started = Date.now()
@@ -66,55 +66,79 @@ export async function runIndexer(opts = {}) {
   let state = loadState(stateFile, { chainId: o.chainId, addresses })
   if (!state) { o.log('starting from a fresh state'); state = emptyState({ chainId: o.chainId, fromBlock: o.fromBlock, addresses }) }
 
-  const client = createPublicClient({ transport: fallback(o.rpcUrls.map(u => http(u, { timeout: 20_000, retryCount: 1 }))) })
+  // A range or rate-limit error means "ask for less", so it must not wait for every backup endpoint to time out first.
+  const rangeError = err => /range|limit|exceed|too (many|large)|response size|max results|more than/i.test(String(err?.details ?? err?.shortMessage ?? err?.message ?? ''))
+  const client = createPublicClient({
+    transport: fallback(o.rpcUrls.map(u => http(u, { timeout: 15_000, retryCount: 0 })), { retryCount: 1, shouldThrow: rangeError }),
+  })
   const chain = await client.getChainId()
   if (chain !== o.chainId) throw new Error(`RPC reports chain ${chain}, expected ${o.chainId}`)
   const head = await client.getBlockNumber()
 
+  const addrs = [addresses.kernel, addresses.router, addresses.board]
+  const fetchRange = (a, b) => client.getLogs({ address: addrs, fromBlock: a, toBlock: b })
   let from = BigInt(state.lastBlock) + 1n
-  let stepIdx = 0
+  let stepIdx = 0, okStreak = 0
   let chunks = 0, events = 0, failed = false, lastError = ''
+  const stats = { batches: 0, stepDowns: 0, retries: 0, rpcMs: 0 }
   const fail = (where, err) => { failed = true; lastError = `${where}: ${String(err?.details ?? err?.shortMessage ?? err?.message ?? err).replace(/\s+/g, ' ').slice(0, 160)}`; o.log(lastError) }
   const times = new Map()
 
-  // Always attempt one chunk; after that, stop when the time budget is spent or a read failed.
+  // Always attempt one batch; after that, stop when the time budget is spent or a read failed.
   while (from <= head && !failed && (chunks === 0 || Date.now() - started < o.budgetMs)) {
-    const to = (b => (b > head ? head : b))(from + o.steps[stepIdx] - 1n)
-    let logs
-    try {
-      logs = await client.getLogs({ address: [addresses.kernel, addresses.router, addresses.board], fromBlock: from, toBlock: to })
-    } catch (err) {
-      if (stepIdx < o.steps.length - 1) { stepIdx += 1; o.log(`range ${from}-${to} failed, trying ${o.steps[stepIdx]} blocks`); continue }
-      // smallest range failed: back off a few times before giving up on this run
-      let ok = false
-      for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
-        await sleep(o.retryDelayMs ?? 2000 * attempt * attempt)
-        try { logs = await client.getLogs({ address: [addresses.kernel, addresses.router, addresses.board], fromBlock: from, toBlock: to }); ok = true } catch { /* retry */ }
+    // Several ranges are requested at once but applied strictly in chain order.
+    const ranges = []
+    for (let f = from; f <= head && ranges.length < o.concurrency;) {
+      const t = (x => (x > head ? head : x))(f + o.steps[stepIdx] - 1n)
+      ranges.push([f, t]); f = t + 1n
+    }
+    const t0 = Date.now()
+    const settled = await Promise.allSettled(ranges.map(([a, b]) => fetchRange(a, b)))
+    stats.batches += 1; stats.rpcMs += Date.now() - t0
+    let clean = true
+
+    for (let i = 0; i < ranges.length; i++) {
+      const [a, b] = ranges[i]
+      let logs
+      if (settled[i].status === 'fulfilled') {
+        logs = settled[i].value
+      } else {
+        clean = false
+        const err = settled[i].reason
+        if (stepIdx < o.steps.length - 1) { stepIdx += 1; stats.stepDowns += 1; okStreak = 0; o.log(`range ${a}-${b} failed, trying ${o.steps[stepIdx]} blocks`); break }
+        let ok = false // smallest range failed: back off a few times before giving up on this run
+        for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
+          stats.retries += 1
+          await sleep(o.retryDelayMs ?? 2000 * attempt * attempt)
+          try { logs = await fetchRange(a, b); ok = true } catch { /* retry */ }
+        }
+        if (!ok) { fail(`getLogs ${a}-${b}`, err); break }
       }
-      if (!ok) { fail(`getLogs ${from}-${to}`, err); break }
-    }
 
-    const decoded = []
-    for (const l of logs) {
+      const decoded = []
+      for (const l of logs) {
+        try {
+          const d = decodeEventLog({ abi: EVENT_ABI, data: l.data, topics: l.topics, strict: false })
+          decoded.push({ name: d.eventName, args: d.args, block: Number(l.blockNumber), logIndex: Number(l.logIndex), blockNumber: l.blockNumber })
+        } catch { /* an event this indexer does not know */ }
+      }
+      const need = [...new Set(decoded.map(d => d.blockNumber))].filter(x => !times.has(x))
       try {
-        const d = decodeEventLog({ abi: EVENT_ABI, data: l.data, topics: l.topics, strict: false })
-        decoded.push({ name: d.eventName, args: d.args, block: Number(l.blockNumber), logIndex: Number(l.logIndex), blockNumber: l.blockNumber })
-      } catch { /* an event this indexer does not know */ }
-    }
-    const need = [...new Set(decoded.map(d => d.blockNumber))].filter(b => !times.has(b))
-    try {
-      await mapLimit(need, 4, async b => {
-        const blk = await client.getBlock({ blockNumber: b })
-        times.set(b, Number(blk.timestamp))
-      })
-    } catch (err) { fail(`block timestamps near ${from}`, err); break }
+        await mapLimit(need, 4, async x => {
+          const blk = await client.getBlock({ blockNumber: x })
+          times.set(x, Number(blk.timestamp))
+        })
+      } catch (err) { fail(`block timestamps near ${a}`, err); break }
 
-    applyEvents(state, decoded.map(d => ({ name: d.name, args: d.args, block: d.block, logIndex: d.logIndex, t: times.get(d.blockNumber) })))
-    state.lastBlock = String(to)
-    from = to + 1n
-    chunks += 1
-    events += decoded.length
-    if (chunks % 20 === 0) writeAtomic(stateFile, json(state)) // resumable progress during a long backfill
+      applyEvents(state, decoded.map(d => ({ name: d.name, args: d.args, block: d.block, logIndex: d.logIndex, t: times.get(d.blockNumber) })))
+      state.lastBlock = String(b)
+      from = b + 1n
+      chunks += 1
+      events += decoded.length
+      if (chunks % 20 === 0) writeAtomic(stateFile, json(state)) // resumable progress during a long backfill
+    }
+    // After a clean stretch, try larger ranges again.
+    if (clean && !failed) { okStreak += ranges.length; if (okStreak >= 6 && stepIdx > 0) { stepIdx -= 1; okStreak = 0 } }
     if (o.paceMs) await sleep(o.paceMs)
   }
 
@@ -125,15 +149,15 @@ export async function runIndexer(opts = {}) {
   if (state.rebuilding && behind) {
     // Still building from scratch: keep what is published (older, complete data) and only save progress.
     writeAtomic(stateFile, json(state))
-    writeAtomic(path.join(o.dataDir, 'rebuild.json'), json({ lastBlock: state.lastBlock, head: String(head), updatedAt: now }))
-    return { chunks, events, head: String(head), lastBlock: state.lastBlock, behind, lastError, published: false, jobs: Object.keys(state.jobs).length, listings: Object.keys(state.listings).length }
+    writeAtomic(path.join(o.dataDir, 'rebuild.json'), json({ lastBlock: state.lastBlock, head: String(head), updatedAt: now, lastError: lastError || undefined, stats }))
+    return { chunks, events, head: String(head), lastBlock: state.lastBlock, behind, lastError, published: false, stats, jobs: Object.keys(state.jobs).length, listings: Object.keys(state.listings).length }
   }
   if (!behind) state.rebuilding = false
-  const snaps = buildSnapshots(state, now, { head: String(head), behind, ...(lastError ? { lastError } : {}) })
+  const snaps = buildSnapshots(state, now, { head: String(head), behind, ...(lastError ? { lastError } : {}), run: stats })
   for (const [name, body] of Object.entries(snaps)) writeAtomic(path.join(o.dataDir, 'snapshots', name), json(body))
   writeAtomic(stateFile, json(state))
   if (fs.existsSync(path.join(o.dataDir, 'rebuild.json'))) fs.rmSync(path.join(o.dataDir, 'rebuild.json'))
-  return { chunks, events, head: String(head), lastBlock: state.lastBlock, behind, lastError, published: true, jobs: Object.keys(state.jobs).length, listings: Object.keys(state.listings).length }
+  return { chunks, events, head: String(head), lastBlock: state.lastBlock, behind, lastError, published: true, stats, jobs: Object.keys(state.jobs).length, listings: Object.keys(state.listings).length }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

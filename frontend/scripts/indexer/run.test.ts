@@ -24,7 +24,8 @@ function mkLog(abi: Abi, address: string, eventName: string, args: Record<string
 }
 
 interface Mock { url: string; ranges: Array<[number, number]>; close: () => Promise<void>; setHead: (n: number) => void; setDown: (v: boolean) => void; chain: { id: number } }
-async function startMock(logs: RawLog[], head: number, maxRange = 30_000, failFrom?: number): Promise<Mock> {
+interface MockOpts { delayFor?: (fromBlock: number) => number; rejectLargeBelow?: number }
+async function startMock(logs: RawLog[], head: number, maxRange = 30_000, failFrom?: number, opts: MockOpts = {}): Promise<Mock> {
   const m = { ranges: [] as Array<[number, number]>, head, down: false, chain: { id: 5042 } }
   const server = http.createServer((req, res) => {
     let body = ''
@@ -42,6 +43,7 @@ async function startMock(logs: RawLog[], head: number, maxRange = 30_000, failFr
             const from = parseInt(f.fromBlock, 16), to = parseInt(f.toBlock, 16)
             m.ranges.push([from, to])
             if (failFrom !== undefined && from >= failFrom) return err('rate limited')
+            if (opts.rejectLargeBelow !== undefined && from < opts.rejectLargeBelow && to - from + 1 > 2_000) return err('query exceeds max block range')
             if (to - from + 1 > maxRange) return err('query exceeds max block range')
             return ok(logs.filter(l => { const b = parseInt(l.blockNumber, 16); return b >= from && b <= to }))
           }
@@ -53,8 +55,10 @@ async function startMock(logs: RawLog[], head: number, maxRange = 30_000, failFr
         }
       }
       const parsed = JSON.parse(body)
+      const delay = !Array.isArray(parsed) && parsed.method === 'eth_getLogs' && opts.delayFor ? opts.delayFor(parseInt(parsed.params[0].fromBlock, 16)) : 0
+      const out = JSON.stringify(Array.isArray(parsed) ? parsed.map(handle) : handle(parsed))
       res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify(Array.isArray(parsed) ? parsed.map(handle) : handle(parsed)))
+      setTimeout(() => res.end(out), delay)
     })
   })
   await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -177,6 +181,43 @@ describe('runIndexer against a mock Arc RPC', () => {
     expect(later.published).toBe(true); expect(later.behind).toBe(true)
     expect(read('snapshots/meta.json').lastError).toMatch(/rate limited/)
     expect(read('snapshots/overview.json').counts.completed).toBe(1)
+  })
+
+  it('fetches several ranges at once but applies them in chain order', async () => {
+    // Later ranges answer first; the lifecycle spans three ranges and must still end Completed.
+    const rpc = await startMock([created(150), funded(40_000), done(70_000)], 90_000, 30_000, undefined, { delayFor: from => Math.max(0, 90 - Math.floor(from / 1000)) })
+    const r = await runIndexer({ ...base(rpc), steps: [30_000n], concurrency: 3 })
+    await rpc.close()
+    expect(r.lastBlock).toBe('90000')
+    expect(read('snapshots/jobs.json').items[0].status).toBe(4)
+    expect(read('snapshots/agents.json').items[0].completed).toBe(1)
+    expect(r.stats.batches).toBeLessThan(r.chunks) // really did batch
+  })
+
+  it('steps down on a range error without asking the backup endpoints', async () => {
+    const primary = await startMock([created(150)], 5_000, 500)
+    const backup = await startMock([created(150)], 5_000)
+    await runIndexer({ ...base(primary), rpcUrls: [primary.url, backup.url], steps: [30_000n, 10_000n, 2_000n, 500n] })
+    const hits = backup.ranges.length
+    await primary.close(); await backup.close()
+    expect(hits).toBe(0)
+  })
+
+  it('goes back to larger ranges after a clean stretch', async () => {
+    const rpc = await startMock([created(150)], 200_000, 30_000, undefined, { rejectLargeBelow: 10_000 })
+    const r = await runIndexer({ ...base(rpc), steps: [30_000n, 10_000n, 2_000n], budgetMs: 60_000 })
+    await rpc.close()
+    expect(r.stats.stepDowns).toBeGreaterThanOrEqual(2)
+    expect(rpc.ranges.some(([f, t]) => f > 20_000 && t - f + 1 >= 10_000)).toBe(true)
+    expect(r.lastBlock).toBe('200000')
+  })
+
+  it('reports how the run went', async () => {
+    const rpc = await startMock([created(150)], 3_000)
+    const r = await runIndexer({ ...base(rpc), steps: [1_000n] })
+    await rpc.close()
+    expect(r.stats).toMatchObject({ stepDowns: 0, retries: 0 })
+    expect(read('snapshots/meta.json').run.batches).toBeGreaterThan(0)
   })
 
   it('uses the same contract addresses as the app', () => {
