@@ -122,10 +122,18 @@ export async function runIndexer(opts = {}) {
 
   const behind = BigInt(state.lastBlock) < head
   const now = o.now()
+  if (state.rebuilding && behind) {
+    // Still building from scratch: keep what is published (older, complete data) and only save progress.
+    writeAtomic(stateFile, json(state))
+    writeAtomic(path.join(o.dataDir, 'rebuild.json'), json({ lastBlock: state.lastBlock, head: String(head), updatedAt: now }))
+    return { chunks, events, head: String(head), lastBlock: state.lastBlock, behind, lastError, published: false, jobs: Object.keys(state.jobs).length, listings: Object.keys(state.listings).length }
+  }
+  if (!behind) state.rebuilding = false
   const snaps = buildSnapshots(state, now, { head: String(head), behind, ...(lastError ? { lastError } : {}) })
   for (const [name, body] of Object.entries(snaps)) writeAtomic(path.join(o.dataDir, 'snapshots', name), json(body))
   writeAtomic(stateFile, json(state))
-  return { chunks, events, head: String(head), lastBlock: state.lastBlock, behind, lastError, jobs: Object.keys(state.jobs).length, listings: Object.keys(state.listings).length }
+  if (fs.existsSync(path.join(o.dataDir, 'rebuild.json'))) fs.rmSync(path.join(o.dataDir, 'rebuild.json'))
+  return { chunks, events, head: String(head), lastBlock: state.lastBlock, behind, lastError, published: true, jobs: Object.keys(state.jobs).length, listings: Object.keys(state.listings).length }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -69,8 +69,10 @@ jobs:
           behind=$(grep -c '"behind":true' snapshots/meta.json || true)
           # Also publish the run that finishes catching up, so the published flag flips to "caught up".
           was_behind=$(git show HEAD:snapshots/meta.json 2>/dev/null | grep -c '"behind":true' || true)
+          # A rebuild from scratch publishes nothing until it catches up, but its progress must be kept.
+          rebuilding=0; [ -f rebuild.json ] && rebuilding=1
           last=$(git log -1 --format=%ct 2>/dev/null || echo 0)
           age=$(( $(date +%s) - last ))
-          if [ -z "$meaningful" ] && [ "$behind" = "0" ] && [ "$was_behind" = "0" ] && [ "$age" -lt 7200 ]; then echo "only the cursor moved; skipping commit"; exit 0; fi
+          if [ -z "$meaningful" ] && [ "$behind" = "0" ] && [ "$was_behind" = "0" ] && [ "$rebuilding" = "0" ] && [ "$age" -lt 7200 ]; then echo "only the cursor moved; skipping commit"; exit 0; fi
           git commit --quiet -m "data: snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
           git push --quiet origin HEAD:data

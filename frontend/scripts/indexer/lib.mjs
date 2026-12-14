@@ -29,6 +29,7 @@ export function emptyState({ chainId, fromBlock, addresses }) {
     stateVersion: STATE_VERSION, chainId, addresses,
     fromBlock: String(fromBlock), lastBlock: String(BigInt(fromBlock) - 1n),
     jobs: {}, listings: {}, bids: {}, router: {}, feed: [],
+    rebuilding: true, // a state built from the start block is not published until it has caught up
   }
 }
 

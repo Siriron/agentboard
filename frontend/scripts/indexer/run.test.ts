@@ -141,22 +141,42 @@ describe('runIndexer against a mock Arc RPC', () => {
     expect(fs.readFileSync(path.join(dir, 'snapshots/jobs.json'), 'utf8')).toBe(before)
   })
 
-  it('publishes partial progress and flags it when the time budget runs out', async () => {
-    const rpc = await startMock([created(150)], 200_000)
-    const r = await runIndexer({ ...base(rpc), budgetMs: 1, steps: [500n] })
+  it('withholds a from-scratch rebuild until it has caught up, then publishes it once', async () => {
+    const rpc = await startMock([created(150), funded(300), done(400)], 5_000)
+    const first = await runIndexer({ ...base(rpc), budgetMs: 1, steps: [500n] })
+    expect(first.behind).toBe(true); expect(first.published).toBe(false)
+    expect(fs.existsSync(path.join(dir, 'snapshots'))).toBe(false)
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'rebuild.json'), 'utf8')).head).toBe('5000')
+    expect(read('state.json').rebuilding).toBe(true)
+    const second = await runIndexer({ ...base(rpc), steps: [500n] })
     await rpc.close()
-    expect(r.behind).toBe(true)
-    expect(read('snapshots/meta.json').behind).toBe(true)
+    expect(second.behind).toBe(false); expect(second.published).toBe(true)
+    expect(read('state.json').rebuilding).toBe(false)
+    expect(fs.existsSync(path.join(dir, 'rebuild.json'))).toBe(false)
+    expect(read('snapshots/meta.json').behind).toBe(false)
+    expect(read('snapshots/agents.json').items[0].completed).toBe(1)
   })
 
-  it('keeps progress and records why it stopped when a later range cannot be read', async () => {
+  it('keeps rebuild progress and records why it stopped when a range cannot be read', async () => {
     const rpc = await startMock([created(150)], 200_000, 30_000, 31_000)
     const r = await runIndexer({ ...base(rpc), steps: [10_000n] })
     await rpc.close()
-    expect(r.behind).toBe(true)
+    expect(r.published).toBe(false)
     expect(r.lastError).toMatch(/getLogs 40100-50099/)
     expect(r.lastBlock).toBe('40099')
+    expect(read('state.json').lastBlock).toBe('40099')
+  })
+
+  it('keeps publishing from an established state when a later run falls behind, with the reason', async () => {
+    const rpc = await startMock([created(150), funded(300), done(400)], 20_000, 30_000, 31_000)
+    const full = await runIndexer({ ...base(rpc), steps: [10_000n] })
+    expect(full.published).toBe(true)
+    rpc.setHead(200_000)
+    const later = await runIndexer({ ...base(rpc), steps: [10_000n] })
+    await rpc.close()
+    expect(later.published).toBe(true); expect(later.behind).toBe(true)
     expect(read('snapshots/meta.json').lastError).toMatch(/rate limited/)
+    expect(read('snapshots/overview.json').counts.completed).toBe(1)
   })
 
   it('uses the same contract addresses as the app', () => {
