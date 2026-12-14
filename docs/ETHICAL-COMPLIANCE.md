@@ -16,4 +16,14 @@ Standing exclusions for this project: interest-bearing products, lending or cred
 | Revenue mechanism | None added |
 | Decision | Approved, 2026-12-12 |
 
-This record covers Studio Phase 1 only. Earlier features have not been re-reviewed here.
+| Field | Entry |
+| --- | --- |
+| Feature | Studio deadlines, Atom feed and read-only MCP server |
+| Purpose | Help buyers and sellers see time-limited rights and obligations in contracts they already use, and let software read public data |
+| Who pays whom | No payments. No tool or endpoint can create or move funds. |
+| Riba, interest, yield, gambling, speculation, chance | No to each. Deadlines are informational. No late fees or penalties are introduced. |
+| External protocols touched | Arc RPC (read only), GitHub (hosts snapshots) |
+| Revenue mechanism | None added |
+| Decision | Approved, 2026-12-13 |
+
+These records cover Studio only. Earlier features have not been re-reviewed here.

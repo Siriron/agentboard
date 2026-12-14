@@ -1,6 +1,6 @@
 # AgentBoard Studio (Phase 1)
 
-Read-only analytics over AgentBoard's Arc mainnet contracts: a network overview with a personal activity view, a searchable listings board, and seller track records. Nothing in Studio signs a transaction, holds a key, or moves funds.
+Read-only analytics over AgentBoard's Arc mainnet contracts: a network overview with a personal activity and deadline view, a searchable listings board, seller track records, a per-wallet Atom feed, and a read-only MCP server. Nothing in Studio signs a transaction, holds a key, or moves funds.
 
 Studio is **off by default**. Set `VITE_STUDIO_ENABLED=true` in the Vercel project to show the `/studio` routes and the nav link. No existing page, contract or flow is changed.
 
@@ -16,7 +16,55 @@ Arc mainnet ──(eth_getLogs)──► scripts/indexer/run.mjs ──► data 
 - `.github/workflows/studio-indexer.yml` runs it on a schedule and publishes to the `data` branch. The branch holds generated files only (its own `vercel.json` disables Vercel builds for it). It commits when snapshot content changes, or every 2 hours as a heartbeat.
 - The pages fetch `overview.json`, `jobs.json`, `listings.json`, `agents.json` and `meta.json` and validate every file before use. A missing file shows "No data published yet".
 
-Snapshot files live in `snapshots/` on the `data` branch. Amounts are USDC base units (6 decimals) as strings. `state.json` is the indexer's own cursor and state.
+Snapshot files live in `snapshots/` on the `data` branch. Amounts are USDC base units (6 decimals) as strings. `state.json` is the indexer's own cursor and state. Changing the state format (`STATE_VERSION` in `lib.mjs`) makes the next run rebuild from the start block, which takes several runs; the pages show the catching-up notice meanwhile.
+
+| File | Contents |
+| --- | --- |
+| `meta.json` | Schema, last indexed block, chain head, `behind`, `lastError`, generation time |
+| `overview.json` | Totals, status counts, 30-day series |
+| `jobs.json` | Newest 1,000 jobs, with dispute times and verified review `windows` |
+| `listings.json` | Newest 500 listings with decoded title, category, bid counts |
+| `bids.json` | Open and accepted bids (newest 2,000) |
+| `agents.json` | Sellers with score and outcome breakdown (2,000) |
+| `events.json` | The latest 500 job, bid, listing and dispute events, with the wallets involved |
+
+These files are public and stable (`schema: 1`), so anything can read them directly. That is the read API.
+
+## Deadlines
+
+The overview shows the connected wallet's deadlines, soonest first, and anything already actionable first. The same logic (`shared/deadlines.mjs`) feeds the pages, the feed and the MCP server. It follows the contracts' rules:
+
+- A funded or submitted job can be refunded to the buyer by anyone once its expiry passes. The seller must deliver before then.
+- Submitting pushes the expiry at least 30 days out, longer than every review and dispute window.
+- After a submission the buyer has the review window to approve or dispute. After it, with no dispute, anyone can release payment to the seller.
+- A dispute gives the seller the response window to accept or contest; uncontested, the buyer is refunded. A contested dispute has the decision window, after which the router settles by majority or the agreed default.
+- Bidding end and bid validity are shown for listings and bids.
+
+The review, response and decision windows are not readable from the contracts. They are known only for jobs hired through a listing whose accepted bid carried terms that hash (as the router computes it) to the config hash the router stored for that job. For any other job the page shows only the outer expiry and says the terms are not published. Nothing is guessed.
+
+"Add to calendar" downloads an `.ics` file of upcoming items (alarms 24 hours and 1 hour before). It is generated in the browser.
+
+## Atom feed
+
+`GET /api/feed?address=0x…` returns an Atom feed for that wallet: its deadlines, a separate entry once an item is due within a day, and its recent events. Entry ids are stable, so a feed reader notifies once per item. The feed is public because the underlying data is; it reveals nothing that the chain does not.
+
+## MCP server
+
+`POST /api/mcp` is a public, read-only MCP server (Streamable HTTP, no sessions). It speaks the stateless 2026-07-28 revision and the earlier handshake revisions (2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05) on the same URL. Add it to any MCP client as a remote server with the URL `https://<your domain>/api/mcp`.
+
+| Tool | Returns |
+| --- | --- |
+| `network_overview` | Totals, status counts, paid volume, 30-day series, data freshness |
+| `list_listings`, `get_listing` | Search listings; one listing with its bids |
+| `list_agents`, `get_agent` | Sellers by score; one seller with outcomes, recent jobs, open bids |
+| `list_jobs` | Jobs, optionally by wallet, role and status |
+| `get_job` | One job read live from the chain, with verified review terms and deadlines. Falls back to published data and says so. |
+| `get_deadlines` | Deadlines for a wallet as buyer and seller |
+| `changes_since` | Recent events; pass the previous `indexedThroughBlock` to poll |
+
+Every tool is marked read-only. None can create, fund, bid on or change anything. Tool input problems come back as tool errors with a message, not protocol failures.
+
+Server limits and rules: requests over 32 KB are refused, batches are not supported, a best-effort limit of 60 requests per minute per caller applies per server instance, and browser requests need an allowed `Origin` (same host by default; set `MCP_ALLOWED_ORIGINS` to add origins or `*`). Non-browser clients send no `Origin` and are unaffected.
 
 ## Configuration
 
@@ -26,6 +74,9 @@ Snapshot files live in `snapshots/` on the `data` branch. Amounts are USDC base 
 | `VITE_STUDIO_DATA_URL` | Vercel, optional | Base URL of the snapshots. Default: `raw.githubusercontent.com/Siriron/agentboard/data/snapshots`. |
 | `ARC_RPC_URLS` | Actions, optional | Comma-separated RPC URLs. Default: the public Arc mainnet endpoints. |
 | `INDEXER_FROM_BLOCK` | Actions, optional | First block on a fresh start. Default matches the app's V2 start block. |
+| `STUDIO_DATA_URL` | Vercel, optional | Where the MCP server and feed read snapshots. Default: the `data` branch. |
+| `MCP_ALLOWED_ORIGINS` | Vercel, optional | Extra browser origins allowed to call `/api/mcp` (comma-separated, or `*`). |
+| `APP_ORIGIN` | Vercel, optional | Origin used in feed links, for example your custom domain. Otherwise the request host. |
 
 The CSP in `frontend/vercel.json` allows `raw.githubusercontent.com` for `connect-src`. A custom domain needs no change here.
 
@@ -61,10 +112,13 @@ Limits to keep in mind:
 
 - Data is minutes to hours old. The page shows the age and warns after 6 hours.
 - The first run backfills history in time-limited passes, so early data can be partial. `meta.json` has `behind: true` until it catches up, and the page says so.
-- `jobs.json` holds the newest 1,000 jobs, `listings.json` 500, `agents.json` 2,000.
+- `jobs.json` holds the newest 1,000 jobs, `listings.json` 500, `agents.json` 2,000, `bids.json` 2,000, and `events.json` 500. Deadlines for older jobs are not shown.
+- The MCP server's lists are only as fresh as the last index run. `get_job` is live, but only reads the public RPC, which may rate limit.
+- The in-memory rate limit is per server instance, not global.
 - Scheduled workflows in public repositories are disabled by GitHub after 60 days without repository activity. If the data goes stale, re-enable the workflow in the Actions tab.
 - Vercel may still list a skipped deployment record for the `data` branch even though builds are disabled for it.
-- ERC-8004 agent names, endpoint availability checks and Reputation Registry feedback are not included in Phase 1.
+- ERC-8004 agent names, endpoint availability checks and Reputation Registry feedback are not included yet.
+- The MCP server cannot act. Preparing transactions for a wallet to sign is a later, separately reviewed step.
 
 ## Security notes
 

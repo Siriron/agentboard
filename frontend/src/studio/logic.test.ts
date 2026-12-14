@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { activityFor, ago, DEFAULT_LISTING_FILTER, filterAgents, filterListings, isStale, listingState, categoriesOf } from './logic'
+import { activityFor, ago, untilText, DEFAULT_LISTING_FILTER, filterAgents, filterListings, isStale, listingState, categoriesOf } from './logic'
 import { fetchSnapshot, isAgents, isJobs, isListings, isMeta, isOverview, NotPublishedError } from './data'
 import type { AgentRow, JobRow, ListingRow } from './types'
 
 const NOW = 1_700_000_000
 const L = (o: Partial<ListingRow>): ListingRow => ({ id: '1', client: '0xa', invitee: null, maxBudget: '5000000', biddingEnds: NOW + 100, status: 1, jobId: null, createdT: NOW - 10, title: 'Task', category: 'research', description: '', link: '', activeBids: 0, lowestBid: null, ...o })
-const J = (o: Partial<JobRow>): JobRow => ({ id: '1', client: '0xa', provider: '0xb', status: 4, budget: '1000000', toProvider: '990000', fee: '10000', providerBps: null, createdT: 1, fundedT: 2, submittedT: 3, finalT: 4, expiredAt: 5, disputed: false, listingId: null, ...o })
+const J = (o: Partial<JobRow>): JobRow => ({ id: '1', client: '0xa', provider: '0xb', status: 4, budget: '1000000', toProvider: '990000', fee: '10000', providerBps: null, createdT: 1, fundedT: 2, submittedT: 3, finalT: 4, expiredAt: 5, disputed: false, disputedT: null, contested: false, listingId: null, windows: null, ...o })
 
 describe('listings', () => {
   it('derives state from status and time', () => {
@@ -63,6 +63,18 @@ describe('freshness', () => {
     expect(isStale({ generatedAt: NOW - 7 * 3600 }, NOW)).toBe(true)
     expect(isStale({ generatedAt: NOW - 3600 }, NOW)).toBe(false)
     expect(ago(30)).toBe('just now'); expect(ago(600)).toBe('10 min ago'); expect(ago(7200)).toBe('2 h ago'); expect(ago(259_200)).toBe('3 d ago')
+  })
+})
+
+describe('countdown text', () => {
+  it('reads naturally across ranges', () => {
+    expect(untilText(NOW - 1, NOW)).toBe('now')
+    expect(untilText(NOW + 60, NOW)).toBe('in under 2 min')
+    expect(untilText(NOW + 1800, NOW)).toBe('in 30 min')
+    expect(untilText(NOW + 3 * 3600 + 20 * 60, NOW)).toBe('in 3 h 20 min')
+    expect(untilText(NOW + 10 * 3600, NOW)).toBe('in 10 h')
+    expect(untilText(NOW + 3 * 86400 + 4 * 3600, NOW)).toBe('in 3 d 4 h')
+    expect(untilText(NOW + 5 * 86400, NOW)).toBe('in 5 d')
   })
 })
 

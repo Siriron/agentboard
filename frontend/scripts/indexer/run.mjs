@@ -13,7 +13,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createPublicClient, decodeEventLog, fallback, http } from 'viem'
 import { boardAbi, kernelAbi, routerAbi } from '../../src/protocol/abis.ts'
-import { applyEvents, buildSnapshots, emptyState, SCHEMA_VERSION } from './lib.mjs'
+import { applyEvents, buildSnapshots, emptyState, STATE_VERSION } from './lib.mjs'
 
 export const DEFAULTS = {
   chainId: 5042,
@@ -41,8 +41,8 @@ const json = v => JSON.stringify(v) + '\n'
 function loadState(file, want) {
   try {
     const s = JSON.parse(fs.readFileSync(file, 'utf8'))
-    const same = s && s.schema === SCHEMA_VERSION && s.chainId === want.chainId
-      && JSON.stringify(s.addresses) === JSON.stringify(want.addresses) && s.jobs && s.listings && s.bids && s.router
+    const same = s && s.stateVersion === STATE_VERSION && s.chainId === want.chainId
+      && JSON.stringify(s.addresses) === JSON.stringify(want.addresses) && s.jobs && s.listings && s.bids && s.router && Array.isArray(s.feed)
     return same ? s : null
   } catch { return null }
 }

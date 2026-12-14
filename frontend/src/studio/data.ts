@@ -1,5 +1,5 @@
 // Loads the public snapshots published by the indexer. Everything fetched is validated before use.
-import { SCHEMA, type AgentRow, type Items, type JobRow, type ListingRow, type Overview, type SnapMeta } from './types'
+import { SCHEMA, type AgentRow, type BidRow, type EventRow, type Items, type JobRow, type ListingRow, type Overview, type SnapMeta } from './types'
 
 export const DATA_URL = ((import.meta.env?.VITE_STUDIO_DATA_URL as string | undefined) || 'https://raw.githubusercontent.com/Siriron/agentboard/data/snapshots').replace(/\/+$/, '')
 
@@ -19,6 +19,8 @@ const items = (v: unknown, ok: (x: Record<string, unknown>) => boolean): boolean
   isObj(v) && v.schema === SCHEMA && Array.isArray(v.items) && v.items.every(x => isObj(x) && ok(x))
 export const isJobs = (v: unknown): v is Items<JobRow> => items(v, x => isStr(x.id) && isStr(x.client) && isNum(x.status) && isAmount(x.budget))
 export const isListings = (v: unknown): v is Items<ListingRow> => items(v, x => isStr(x.id) && isStr(x.client) && isAmount(x.maxBudget) && isNum(x.biddingEnds) && isStr(x.title))
+export const isBids = (v: unknown): v is Items<BidRow> => items(v, x => isStr(x.listingId) && isStr(x.provider) && isAmount(x.price) && isNum(x.validUntil) && isNum(x.status))
+export const isEvents = (v: unknown): v is Items<EventRow> => items(v, x => isStr(x.key) && isStr(x.type) && isNum(x.t) && Array.isArray(x.actors))
 export const isAgents = (v: unknown): v is Items<AgentRow> => items(v, x => isStr(x.address) && isNum(x.score) && isNum(x.finalized) && isAmount(x.paid))
 
 export async function fetchSnapshot<T>(name: string, guard: (v: unknown) => v is T, fetchImpl: typeof fetch = fetch): Promise<T> {

@@ -5,6 +5,7 @@ import { Empty, short, useV2Wallet } from '../../v2/ui'
 import { isJobs, isOverview } from '../data'
 import { QueryState, useSnap } from '../hooks'
 import { activityFor } from '../logic'
+import Deadlines from './Deadlines'
 import type { DayPoint } from '../types'
 
 const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 } as const
@@ -45,6 +46,8 @@ function Mine() {
   const a = activityFor(account, jobs.data.items)
   return (
     <>
+      <h3 style={{ margin: '0 0 8px' }}>Deadlines</h3>
+      <div style={{ marginBottom: 24 }}><Deadlines account={account} /></div>
       <div style={grid}>
         <Stat label="Jobs as buyer" value={a.asBuyer} />
         <Stat label="Jobs as seller" value={a.asSeller} />

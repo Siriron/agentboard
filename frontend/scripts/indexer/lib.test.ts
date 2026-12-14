@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEvents, buildAgents, buildJobs, buildListings, buildOverview, buildSnapshots, decodeListingMeta, emptyState, score, tier, STATUS } from './lib.mjs'
+import { applyEvents, buildAgents, buildBids, buildEvents, buildJobs, buildListings, buildOverview, buildSnapshots, decodeListingMeta, emptyState, evalConfigHash, normaliseConfig, score, tier, STATUS, FEED_LIMIT } from './lib.mjs'
 
 const A = '0x00000000000000000000000000000000000000a1'
 const B = '0x00000000000000000000000000000000000000b2'
@@ -183,9 +183,88 @@ describe('snapshots', () => {
 
   it('produces every snapshot file with the schema version and is JSON-safe', () => {
     const snaps = buildSnapshots(s, NOW, { behind: false })
-    expect(Object.keys(snaps).sort()).toEqual(['agents.json', 'jobs.json', 'listings.json', 'meta.json', 'overview.json'])
+    expect(Object.keys(snaps).sort()).toEqual(['agents.json', 'bids.json', 'events.json', 'jobs.json', 'listings.json', 'meta.json', 'overview.json'])
     expect(() => JSON.stringify(snaps)).not.toThrow()
     expect((snaps['meta.json'] as Record<string, unknown>).behind).toBe(false)
     expect(snaps['agents.json'].schema).toBe(1)
+  })
+})
+
+const jobOf = (s: unknown) => (buildJobs(s) as Array<Record<string, any>>).find(x => x.id === '5')!
+
+describe('verified terms, disputes, bids and the events feed', () => {
+  const ARB = '0x00000000000000000000000000000000000000d4'
+  const cfg = { mode: 0, reviewWindow: 3 * 86400, responseWindow: 2 * 86400, decisionWindow: 5 * 86400, timeoutProviderBps: 5000, validators: [] as string[] }
+  const bidUri = (c: unknown) => metaUri({ proposal: 'I will do it', config: c })
+  const hired = (opts: { configHash?: string; bidHash?: string; bidCfg?: unknown; arbitrator?: string } = {}) => {
+    const hash = evalConfigHash(normaliseConfig(cfg), ARB)
+    return applyEvents(state(), [
+      ev('ListingCreated', { listingId: 1n, client: A, specHash: '0xab', maxBudget: 5_000_000n, biddingEnds: 9_999_999_999n, invitee: Z, uri: '' }, 100, 1_000_000),
+      ev('BidPlaced', { listingId: 1n, bidId: 0n, provider: B, price: 4_000_000n, evalConfigHash: opts.bidHash ?? hash, validUntil: 9_999_999_999n, uri: bidUri(opts.bidCfg ?? cfg) }, 101, 1_000_010),
+      created(5, A, B),
+      ev('Configured', { jobId: 5n, configHash: opts.configHash ?? hash, mode: 0, arbitrator: opts.arbitrator ?? ARB, validators: [] }, 105, 1_000_050),
+      funded(5, 4_000_000n, 1_000_100),
+      ev('ListingFilled', { listingId: 1n, bidId: 0n, jobId: 5n }, 106, 1_000_100),
+    ])
+  }
+
+  it('hashes terms the way the router does, so verified windows are published', () => {
+    const j = jobOf(hired())
+    expect(j.windows).toEqual({ mode: 0, reviewWindow: 259200, responseWindow: 172800, decisionWindow: 432000, timeoutProviderBps: 5000 })
+    expect(j.listingId).toBe('1')
+  })
+  it('publishes no windows when anything fails to match', () => {
+    const wrong = '0x' + '11'.repeat(32)
+    expect(jobOf(hired({ configHash: wrong })).windows).toBeNull()
+    expect(jobOf(hired({ bidHash: wrong })).windows).toBeNull()
+    expect(jobOf(hired({ arbitrator: '0x00000000000000000000000000000000000000e5' })).windows).toBeNull()
+    expect(jobOf(hired({ bidCfg: { ...cfg, reviewWindow: 86400 } })).windows).toBeNull()
+  })
+  it('rejects malformed terms', () => {
+    expect(normaliseConfig({ ...cfg, mode: 7 })).toBeNull()
+    expect(normaliseConfig({ ...cfg, timeoutProviderBps: 10_001 })).toBeNull()
+    expect(normaliseConfig({ ...cfg, validators: ['nope'] })).toBeNull()
+    expect(normaliseConfig({ ...cfg, validators: new Array(6).fill(ARB) })).toBeNull()
+    expect(normaliseConfig(null)).toBeNull()
+    expect(normaliseConfig(cfg)).not.toBeNull()
+  })
+
+  it('records when a dispute opened and whether it was contested', () => {
+    const s = hired()
+    applyEvents(s, [submitted(5, B, 1_200_000), ev('DisputeOpened', { jobId: 5n, reasonHash: '0x', evidenceHash: '0x' }, 120, 1_300_000), ev('Contested', { jobId: 5n, evidenceHash: '0x' }, 121, 1_350_000)])
+    const j = jobOf(s)
+    expect(j.disputedT).toBe(1_300_000)
+    expect(j.contested).toBe(true)
+    expect(j.disputed).toBe(true)
+  })
+
+  it('lists open and accepted bids but not withdrawn ones', () => {
+    const s = hired()
+    applyEvents(s, [ev('BidPlaced', { listingId: 1n, bidId: 1n, provider: C, price: 3n, evalConfigHash: '0x' + '00'.repeat(32), validUntil: 9n, uri: '' }, 130, 1_400_000), ev('BidWithdrawn', { listingId: 1n, bidId: 1n }, 131, 1_400_010)])
+    const bids = buildBids(s)
+    expect(bids).toHaveLength(1)
+    expect(bids[0]).toMatchObject({ listingId: '1', id: '0', status: 3, hasTerms: true })
+  })
+
+  it('keeps a newest-first feed with the people involved, without duplicates', () => {
+    const s = hired()
+    const evs = [
+      ev('JobSubmitted', { jobId: 5n, provider: B, deliverable: '0x', optParams: '0x', newExpiredAt: 9n }, 200, 1_200_000),
+      ev('JobCompleted', { jobId: 5n, reason: '0x', toProvider: 3_960_000n, fee: 40_000n }, 201, 1_300_000),
+    ]
+    applyEvents(s, evs); applyEvents(s, evs)
+    const feed = buildEvents(s)
+    expect(feed[0].type).toBe('job_completed')
+    expect(feed[0].actors.sort()).toEqual([A, B])
+    expect(feed.filter((x: { type: string }) => x.type === 'job_completed')).toHaveLength(1)
+    expect(feed.map((x: { type: string }) => x.type)).toContain('listing_filled')
+  })
+
+  it('caps the feed length', () => {
+    const s = state()
+    const many = Array.from({ length: FEED_LIMIT + 20 }, (_, i) => ev('ListingCancelled', { listingId: BigInt(i) }, 1000 + i, 1_000_000 + i))
+    applyEvents(s, many)
+    expect(s.feed).toHaveLength(FEED_LIMIT)
+    expect((s.feed as Array<{ block: number }>).at(-1)!.block).toBe(1000 + FEED_LIMIT + 19)
   })
 })

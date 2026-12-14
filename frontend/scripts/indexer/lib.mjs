@@ -7,12 +7,16 @@
 //
 // Amounts are USDC base units (6 decimals) and are stored and published as decimal strings.
 
-export const SCHEMA_VERSION = 1
+import { encodeAbiParameters, getAddress, keccak256 } from 'viem'
+
+export const SCHEMA_VERSION = 1 // shape of the published snapshot files
+export const STATE_VERSION = 2 // shape of the indexer's own state; bumping it rebuilds from the start block
+export const FEED_LIMIT = 500
 export const STATUS = { Open: 1, Funded: 2, Submitted: 3, Completed: 4, Rejected: 5, Expired: 6, Split: 7 }
 
 const ZERO = '0x0000000000000000000000000000000000000000'
 const META_PREFIX = 'data:application/json;base64,'
-const MAX = { title: 120, category: 40, description: 400, link: 200, listings: 500, jobs: 1000, agents: 2000 }
+const MAX = { bids: 2000, bidUri: 12_000, title: 120, category: 40, description: 400, link: 200, listings: 500, jobs: 1000, agents: 2000 }
 
 const lc = v => String(v).toLowerCase()
 const addr = v => { const a = lc(v ?? ZERO); return a === ZERO ? null : a }
@@ -22,9 +26,9 @@ const clip = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]
 
 export function emptyState({ chainId, fromBlock, addresses }) {
   return {
-    schema: SCHEMA_VERSION, chainId, addresses,
+    stateVersion: STATE_VERSION, chainId, addresses,
     fromBlock: String(fromBlock), lastBlock: String(BigInt(fromBlock) - 1n),
-    jobs: {}, listings: {}, bids: {}, router: {},
+    jobs: {}, listings: {}, bids: {}, router: {}, feed: [],
   }
 }
 
@@ -39,58 +43,175 @@ export function decodeListingMeta(uri) {
   } catch { return null }
 }
 
+
+function decodeDataUriJson(uri, maxLen) {
+  if (typeof uri !== 'string' || !uri.startsWith(META_PREFIX) || uri.length > maxLen) return null
+  try {
+    const o = JSON.parse(Buffer.from(uri.slice(META_PREFIX.length), 'base64').toString('utf8'))
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : null
+  } catch { return null }
+}
+
+const uint = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null)
+
+/** Terms a bid commits to. Returns null unless every field is well formed. */
+export function normaliseConfig(c) {
+  if (!c || typeof c !== 'object') return null
+  const mode = uint(Number(c.mode), 2), review = uint(Number(c.reviewWindow), 0xffffffff), response = uint(Number(c.responseWindow), 0xffffffff)
+  const decision = uint(Number(c.decisionWindow), 0xffffffff), bps = uint(Number(c.timeoutProviderBps), 10_000)
+  if ([mode, review, response, decision, bps].some(x => x === null) || !Array.isArray(c.validators) || c.validators.length > 5) return null
+  try {
+    const validators = c.validators.map(v => getAddress(String(v)))
+    return { mode, reviewWindow: review, responseWindow: response, decisionWindow: decision, timeoutProviderBps: bps, validators }
+  } catch { return null }
+}
+
+/** The router's `computeConfigHash`: keccak256(abi.encode(mode, review, response, decision, timeoutBps, validators, arbitrator)). */
+export function evalConfigHash(cfg, arbitrator) {
+  return keccak256(encodeAbiParameters(
+    [{ type: 'uint8' }, { type: 'uint32' }, { type: 'uint32' }, { type: 'uint32' }, { type: 'uint16' }, { type: 'address[]' }, { type: 'address' }],
+    [cfg.mode, cfg.reviewWindow, cfg.responseWindow, cfg.decisionWindow, cfg.timeoutProviderBps, cfg.validators, getAddress(arbitrator)],
+  ))
+}
+
+/** Review, response and decision windows for a job, only when the accepted bid's terms hash to what the router stored. */
+export function resolveTerms(s, jobId, listingByJob) {
+  const r = s.router[jobId]
+  const listing = listingByJob.get(jobId)
+  if (!r?.configHash || !r.arbitrator || !listing?.bidId) return null
+  const bid = s.bids[listing.id]?.[listing.bidId]
+  if (!bid?.cfg || !bid.evalConfigHash) return null
+  try {
+    const h = evalConfigHash(bid.cfg, r.arbitrator).toLowerCase()
+    if (h !== String(bid.evalConfigHash).toLowerCase() || h !== String(r.configHash).toLowerCase()) return null
+  } catch { return null }
+  const c = bid.cfg
+  return { mode: c.mode, reviewWindow: c.reviewWindow, responseWindow: c.responseWindow, decisionWindow: c.decisionWindow, timeoutProviderBps: c.timeoutProviderBps }
+}
+
+function pushFeed(s, ev, item) {
+  const key = `${ev.block}-${ev.logIndex}`
+  if (s.feed.some(x => x.key === key)) return
+  s.feed.push({ key, block: Number(ev.block), t: Number(ev.t) || 0, ...item })
+  if (s.feed.length > FEED_LIMIT) s.feed.splice(0, s.feed.length - FEED_LIMIT)
+}
+const people = (...a) => [...new Set(a.filter(Boolean).map(x => String(x).toLowerCase()))]
+
 const job = (s, id) => (s.jobs[id] ||= { id, funded: false, submitted: false })
 
 /** Apply one decoded event. Unknown events are ignored. */
 export function applyEvent(s, ev) {
   const a = ev.args ?? {}
   const t = Number(ev.t) || 0
+  const parties = id => { const j = s.jobs[id]; return people(j?.client, j?.provider) }
+  const rt = id => (s.router[id] ||= {})
   switch (ev.name) {
     // ── kernel ──
     case 'JobCreated': {
-      const j = job(s, str(a.jobId))
+      const id = str(a.jobId)
+      const j = job(s, id)
       Object.assign(j, {
         number: str(a.number), client: lc(a.client), provider: addr(a.provider), evaluator: addr(a.evaluator), hook: addr(a.hook),
         expiredAt: Number(a.expiredAt), status: STATUS.Open, createdT: t, createdBlock: Number(ev.block), budget: j.budget ?? '0',
       })
+      pushFeed(s, ev, { type: 'job_created', jobId: id, actors: people(a.client, a.provider) })
       break
     }
     case 'ProviderSet': job(s, str(a.jobId)).provider = addr(a.provider); break
     case 'BudgetSet': { const j = job(s, str(a.jobId)); if (!j.funded) j.budget = str(a.amount); break }
-    case 'JobFunded': Object.assign(job(s, str(a.jobId)), { status: STATUS.Funded, funded: true, budget: str(a.amount), feeBps: Number(a.feeBps), fundedT: t }); break
-    case 'JobSubmitted': Object.assign(job(s, str(a.jobId)), { status: STATUS.Submitted, submitted: true, submittedT: t, provider: addr(a.provider), expiredAt: Number(a.newExpiredAt) }); break
-    case 'JobCompleted': Object.assign(job(s, str(a.jobId)), { status: STATUS.Completed, toProvider: str(a.toProvider), fee: str(a.fee), finalT: t }); break
-    case 'JobRejected': Object.assign(job(s, str(a.jobId)), { status: STATUS.Rejected, refunded: str(a.refunded), rejectedBy: lc(a.by), finalT: t }); break
-    case 'JobSplit': Object.assign(job(s, str(a.jobId)), { status: STATUS.Split, providerBps: Number(a.providerBps), toProvider: str(a.toProvider), fee: str(a.fee), refunded: str(a.refunded), finalT: t }); break
-    case 'JobExpired': Object.assign(job(s, str(a.jobId)), { status: STATUS.Expired, refunded: str(a.refunded), finalT: t }); break
+    case 'JobFunded': {
+      const id = str(a.jobId)
+      Object.assign(job(s, id), { status: STATUS.Funded, funded: true, budget: str(a.amount), feeBps: Number(a.feeBps), fundedT: t })
+      pushFeed(s, ev, { type: 'job_funded', jobId: id, actors: parties(id), amount: str(a.amount) })
+      break
+    }
+    case 'JobSubmitted': {
+      const id = str(a.jobId)
+      Object.assign(job(s, id), { status: STATUS.Submitted, submitted: true, submittedT: t, provider: addr(a.provider), expiredAt: Number(a.newExpiredAt) })
+      pushFeed(s, ev, { type: 'job_submitted', jobId: id, actors: parties(id) })
+      break
+    }
+    case 'JobCompleted': {
+      const id = str(a.jobId)
+      Object.assign(job(s, id), { status: STATUS.Completed, toProvider: str(a.toProvider), fee: str(a.fee), finalT: t })
+      pushFeed(s, ev, { type: 'job_completed', jobId: id, actors: parties(id), amount: str(a.toProvider) })
+      break
+    }
+    case 'JobRejected': {
+      const id = str(a.jobId)
+      Object.assign(job(s, id), { status: STATUS.Rejected, refunded: str(a.refunded), rejectedBy: lc(a.by), finalT: t })
+      pushFeed(s, ev, { type: 'job_rejected', jobId: id, actors: parties(id), amount: str(a.refunded) })
+      break
+    }
+    case 'JobSplit': {
+      const id = str(a.jobId)
+      Object.assign(job(s, id), { status: STATUS.Split, providerBps: Number(a.providerBps), toProvider: str(a.toProvider), fee: str(a.fee), refunded: str(a.refunded), finalT: t })
+      pushFeed(s, ev, { type: 'job_split', jobId: id, actors: parties(id), amount: str(a.toProvider) })
+      break
+    }
+    case 'JobExpired': {
+      const id = str(a.jobId)
+      Object.assign(job(s, id), { status: STATUS.Expired, refunded: str(a.refunded), finalT: t })
+      pushFeed(s, ev, { type: 'job_expired', jobId: id, actors: parties(id), amount: str(a.refunded) })
+      break
+    }
     case 'DeadlineExtended': job(s, str(a.jobId)).expiredAt = Number(a.newExpiredAt); break
     // ── router ──
-    case 'DisputeOpened': (s.router[str(a.jobId)] ||= {}).disputed = true; break
-    case 'Contested': (s.router[str(a.jobId)] ||= {}).contested = true; break
-    case 'Settled': (s.router[str(a.jobId)] ||= {}).settledHow = clip(String(a.how ?? ''), 32); break
+    case 'Configured': Object.assign(rt(str(a.jobId)), { configHash: lc(a.configHash), arbitrator: lc(a.arbitrator), mode: Number(a.mode) }); break
+    case 'DisputeOpened': {
+      const id = str(a.jobId)
+      Object.assign(rt(id), { disputed: true, disputedT: t })
+      pushFeed(s, ev, { type: 'dispute_opened', jobId: id, actors: parties(id) })
+      break
+    }
+    case 'Contested': {
+      const id = str(a.jobId)
+      rt(id).contested = true
+      pushFeed(s, ev, { type: 'dispute_contested', jobId: id, actors: parties(id) })
+      break
+    }
+    case 'Settled': {
+      const id = str(a.jobId)
+      rt(id).settledHow = clip(String(a.how ?? ''), 32)
+      break
+    }
     // ── board ──
     case 'ListingCreated': {
       const id = str(a.listingId)
       const prev = s.listings[id]
       s.listings[id] = {
         id, client: lc(a.client), invitee: addr(a.invitee), specHash: lc(a.specHash), maxBudget: str(a.maxBudget),
-        biddingEnds: Number(a.biddingEnds), meta: decodeListingMeta(a.uri), createdT: t, status: prev?.status ?? 1, jobId: prev?.jobId ?? null,
+        biddingEnds: Number(a.biddingEnds), meta: decodeListingMeta(a.uri), createdT: t, status: prev?.status ?? 1, jobId: prev?.jobId ?? null, bidId: prev?.bidId ?? null,
       }
+      pushFeed(s, ev, { type: 'listing_created', listingId: id, actors: people(a.client), amount: str(a.maxBudget) })
       break
     }
-    case 'ListingCancelled': { const l = s.listings[str(a.listingId)]; if (l) l.status = 3; break }
+    case 'ListingCancelled': {
+      const id = str(a.listingId)
+      const l = s.listings[id]
+      if (l) l.status = 3
+      pushFeed(s, ev, { type: 'listing_cancelled', listingId: id, actors: people(l?.client) })
+      break
+    }
     case 'ListingFilled': {
-      const l = s.listings[str(a.listingId)]
-      if (l) { l.status = 2; l.jobId = str(a.jobId) }
-      const b = s.bids[str(a.listingId)]?.[str(a.bidId)]
+      const lid = str(a.listingId), bidId = str(a.bidId), jobId = str(a.jobId)
+      const l = s.listings[lid]
+      if (l) { l.status = 2; l.jobId = jobId; l.bidId = bidId }
+      const b = s.bids[lid]?.[bidId]
       if (b) b.status = 3
+      pushFeed(s, ev, { type: 'listing_filled', listingId: lid, jobId, actors: people(l?.client, b?.provider) })
       break
     }
     case 'BidPlaced': {
       const lid = str(a.listingId)
       const bids = (s.bids[lid] ||= {})
       const id = str(a.bidId)
-      bids[id] = { id, provider: lc(a.provider), price: str(a.price), validUntil: Number(a.validUntil), status: bids[id]?.status ?? 1, placedT: t }
+      const meta = decodeDataUriJson(a.uri, MAX.bidUri)
+      bids[id] = {
+        id, provider: lc(a.provider), price: str(a.price), validUntil: Number(a.validUntil), status: bids[id]?.status ?? 1, placedT: t,
+        evalConfigHash: lc(a.evalConfigHash ?? '0x'), cfg: normaliseConfig(meta?.config),
+      }
+      pushFeed(s, ev, { type: 'bid_placed', listingId: lid, actors: people(a.provider, s.listings[lid]?.client), amount: str(a.price) })
       break
     }
     case 'BidWithdrawn': { const b = s.bids[str(a.listingId)]?.[str(a.bidId)]; if (b && b.status !== 3) b.status = 2; break }
@@ -180,18 +301,39 @@ export function buildAgents(s) {
 // ───────────────────────── snapshots ─────────────────────────
 
 export function buildJobs(s) {
-  const listingOf = new Map()
-  for (const l of Object.values(s.listings)) if (l.jobId) listingOf.set(l.jobId, l.id)
+  const listingByJob = new Map()
+  for (const l of Object.values(s.listings)) if (l.jobId) listingByJob.set(l.jobId, l)
   return Object.values(s.jobs)
     .filter(j => j.client)
     .sort((x, y) => (BigInt(y.id) > BigInt(x.id) ? 1 : -1))
     .slice(0, MAX.jobs)
-    .map(j => ({
-      id: j.id, client: j.client, provider: j.provider ?? null, status: j.status, budget: j.budget ?? '0',
-      toProvider: j.toProvider ?? null, fee: j.fee ?? null, providerBps: j.providerBps ?? null,
-      createdT: j.createdT ?? 0, fundedT: j.fundedT ?? null, submittedT: j.submittedT ?? null, finalT: j.finalT ?? null,
-      expiredAt: j.expiredAt ?? 0, disputed: !!s.router[j.id]?.disputed, listingId: listingOf.get(j.id) ?? null,
-    }))
+    .map(j => {
+      const r = s.router[j.id]
+      return {
+        id: j.id, client: j.client, provider: j.provider ?? null, status: j.status, budget: j.budget ?? '0',
+        toProvider: j.toProvider ?? null, fee: j.fee ?? null, providerBps: j.providerBps ?? null,
+        createdT: j.createdT ?? 0, fundedT: j.fundedT ?? null, submittedT: j.submittedT ?? null, finalT: j.finalT ?? null,
+        expiredAt: j.expiredAt ?? 0, disputed: !!r?.disputed, disputedT: r?.disputedT ?? null, contested: !!r?.contested,
+        listingId: listingByJob.get(j.id)?.id ?? null, windows: resolveTerms(s, j.id, listingByJob),
+      }
+    })
+}
+
+/** Bids that are open or accepted, newest first. Withdrawn bids carry no deadline, so they are left out. */
+export function buildBids(s) {
+  const out = []
+  for (const [lid, bids] of Object.entries(s.bids)) {
+    for (const b of Object.values(bids)) {
+      if (b.status === 2) continue
+      out.push({ listingId: lid, id: b.id, provider: b.provider, price: b.price, validUntil: b.validUntil, status: b.status, placedT: b.placedT, hasTerms: !!b.cfg })
+    }
+  }
+  out.sort((x, y) => (y.placedT - x.placedT) || (BigInt(y.listingId) > BigInt(x.listingId) ? 1 : -1))
+  return out.slice(0, MAX.bids)
+}
+
+export function buildEvents(s) {
+  return [...s.feed].sort((x, y) => (y.block - x.block) || (y.key < x.key ? -1 : 1))
 }
 
 export function buildListings(s) {
@@ -249,6 +391,8 @@ export function buildSnapshots(s, nowSec, extra = {}) {
     'overview.json': { schema: SCHEMA_VERSION, ...buildOverview(s, nowSec) },
     'jobs.json': { schema: SCHEMA_VERSION, items: buildJobs(s) },
     'listings.json': { schema: SCHEMA_VERSION, items: buildListings(s) },
+    'bids.json': { schema: SCHEMA_VERSION, items: buildBids(s) },
+    'events.json': { schema: SCHEMA_VERSION, limit: FEED_LIMIT, items: buildEvents(s) },
     'agents.json': { schema: SCHEMA_VERSION, items: buildAgents(s) },
   }
 }
