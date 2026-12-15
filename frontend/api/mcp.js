@@ -142,32 +142,35 @@ export async function handleMcp(req, deps, env = process.env) {
 }
 
 // ── live chain reads for get_job ──
-const rpc = createPublicClient({ chain, transport: http(RPC, { timeout: 8000, retryCount: 1 }) })
-const liveCache = new Map()
-export const live = {
-  /** Returns the job, or null if the id was never used. Throws when the chain cannot be read. */
-  async job(id) {
-    const hit = liveCache.get(id)
-    if (hit && Date.now() - hit.at < 10_000) return hit.v
-    const jobId = BigInt(id)
-    const j = await rpc.readContract({ address: KERNEL, abi: kernelAbi, functionName: 'getJob', args: [jobId] })
-    let v = null
-    if (Number(j.status) !== 0) {
-      let review = null
-      try {
-        const t = await rpc.readContract({ address: ROUTER, abi: routerAbi, functionName: 'jobState', args: [jobId] })
-        review = { state: Number(t[0]), contested: !!t[2], disputedAt: Number(t[3]), votes: t[5].map(Number) }
-      } catch { /* the router view is optional */ }
-      v = {
-        client: j.client.toLowerCase(), provider: /^0x0+$/.test(j.provider) ? null : j.provider.toLowerCase(), evaluator: j.evaluator.toLowerCase(),
-        budget: String(j.budget), expiredAt: Number(j.expiredAt), submittedAt: Number(j.submittedAt), feeBps: Number(j.feeBps), status: Number(j.status), review,
+/** Reads one job from the Kernel (and the router's review state) through the given viem client. */
+export function makeLive(client, { cacheMs = 10_000, now = Date.now } = {}) {
+  const cache = new Map()
+  return {
+    /** Returns the job, or null if the id was never used. Throws when the chain cannot be read. */
+    async job(id) {
+      const hit = cache.get(id)
+      if (hit && now() - hit.at < cacheMs) return hit.v
+      const jobId = BigInt(id)
+      const j = await client.readContract({ address: KERNEL, abi: kernelAbi, functionName: 'getJob', args: [jobId] })
+      let v = null
+      if (Number(j.status) !== 0) {
+        let review = null
+        try {
+          const t = await client.readContract({ address: ROUTER, abi: routerAbi, functionName: 'jobState', args: [jobId] })
+          review = { state: Number(t[0]), contested: !!t[2], disputedAt: Number(t[3]), votes: t[5].map(Number) }
+        } catch { /* the router view is optional */ }
+        v = {
+          number: String(j.number), client: j.client.toLowerCase(), provider: /^0x0+$/.test(j.provider) ? null : j.provider.toLowerCase(), evaluator: j.evaluator.toLowerCase(),
+          budget: String(j.budget), expiredAt: Number(j.expiredAt), submittedAt: Number(j.submittedAt), feeBps: Number(j.feeBps), status: Number(j.status), review,
+        }
       }
-    }
-    if (liveCache.size > 200) liveCache.clear()
-    liveCache.set(id, { at: Date.now(), v })
-    return v
-  },
+      if (cache.size > 200) cache.clear()
+      cache.set(id, { at: now(), v })
+      return v
+    },
+  }
 }
+export const live = makeLive(createPublicClient({ chain, transport: http(RPC, { timeout: 8000, retryCount: 1 }) }))
 
 export default async function handler(req, res) {
   const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]))

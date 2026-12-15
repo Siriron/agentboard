@@ -171,6 +171,8 @@ describe('snapshots', () => {
 
   it('lists newest jobs first and links listings', () => {
     const jobs = buildJobs(s)
+    expect(jobs[0].number).toBe('2')
+    expect(buildEvents(s).find((e: { type: string }) => e.type === 'job_created').jobNumber).toBeDefined()
     expect(jobs.map((j: { id: string }) => j.id)).toEqual(['2', '1'])
   })
 

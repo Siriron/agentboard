@@ -10,7 +10,7 @@
 import { encodeAbiParameters, getAddress, keccak256 } from 'viem'
 
 export const SCHEMA_VERSION = 1 // shape of the published snapshot files
-export const STATE_VERSION = 2 // shape of the indexer's own state; bumping it rebuilds from the start block
+export const STATE_VERSION = 3 // shape of the indexer's own state; bumping it rebuilds from the start block
 export const FEED_LIMIT = 500
 export const STATUS = { Open: 1, Funded: 2, Submitted: 3, Completed: 4, Rejected: 5, Expired: 6, Split: 7 }
 
@@ -105,6 +105,7 @@ export function applyEvent(s, ev) {
   const a = ev.args ?? {}
   const t = Number(ev.t) || 0
   const parties = id => { const j = s.jobs[id]; return people(j?.client, j?.provider) }
+  const num = id => s.jobs[id]?.number ?? null
   const rt = id => (s.router[id] ||= {})
   switch (ev.name) {
     // ── kernel ──
@@ -115,7 +116,7 @@ export function applyEvent(s, ev) {
         number: str(a.number), client: lc(a.client), provider: addr(a.provider), evaluator: addr(a.evaluator), hook: addr(a.hook),
         expiredAt: Number(a.expiredAt), status: STATUS.Open, createdT: t, createdBlock: Number(ev.block), budget: j.budget ?? '0',
       })
-      pushFeed(s, ev, { type: 'job_created', jobId: id, actors: people(a.client, a.provider) })
+      pushFeed(s, ev, { type: 'job_created', jobId: id, jobNumber: num(id), actors: people(a.client, a.provider) })
       break
     }
     case 'ProviderSet': job(s, str(a.jobId)).provider = addr(a.provider); break
@@ -123,37 +124,37 @@ export function applyEvent(s, ev) {
     case 'JobFunded': {
       const id = str(a.jobId)
       Object.assign(job(s, id), { status: STATUS.Funded, funded: true, budget: str(a.amount), feeBps: Number(a.feeBps), fundedT: t })
-      pushFeed(s, ev, { type: 'job_funded', jobId: id, actors: parties(id), amount: str(a.amount) })
+      pushFeed(s, ev, { type: 'job_funded', jobId: id, jobNumber: num(id), actors: parties(id), amount: str(a.amount) })
       break
     }
     case 'JobSubmitted': {
       const id = str(a.jobId)
       Object.assign(job(s, id), { status: STATUS.Submitted, submitted: true, submittedT: t, provider: addr(a.provider), expiredAt: Number(a.newExpiredAt) })
-      pushFeed(s, ev, { type: 'job_submitted', jobId: id, actors: parties(id) })
+      pushFeed(s, ev, { type: 'job_submitted', jobId: id, jobNumber: num(id), actors: parties(id) })
       break
     }
     case 'JobCompleted': {
       const id = str(a.jobId)
       Object.assign(job(s, id), { status: STATUS.Completed, toProvider: str(a.toProvider), fee: str(a.fee), finalT: t })
-      pushFeed(s, ev, { type: 'job_completed', jobId: id, actors: parties(id), amount: str(a.toProvider) })
+      pushFeed(s, ev, { type: 'job_completed', jobId: id, jobNumber: num(id), actors: parties(id), amount: str(a.toProvider) })
       break
     }
     case 'JobRejected': {
       const id = str(a.jobId)
       Object.assign(job(s, id), { status: STATUS.Rejected, refunded: str(a.refunded), rejectedBy: lc(a.by), finalT: t })
-      pushFeed(s, ev, { type: 'job_rejected', jobId: id, actors: parties(id), amount: str(a.refunded) })
+      pushFeed(s, ev, { type: 'job_rejected', jobId: id, jobNumber: num(id), actors: parties(id), amount: str(a.refunded) })
       break
     }
     case 'JobSplit': {
       const id = str(a.jobId)
       Object.assign(job(s, id), { status: STATUS.Split, providerBps: Number(a.providerBps), toProvider: str(a.toProvider), fee: str(a.fee), refunded: str(a.refunded), finalT: t })
-      pushFeed(s, ev, { type: 'job_split', jobId: id, actors: parties(id), amount: str(a.toProvider) })
+      pushFeed(s, ev, { type: 'job_split', jobId: id, jobNumber: num(id), actors: parties(id), amount: str(a.toProvider) })
       break
     }
     case 'JobExpired': {
       const id = str(a.jobId)
       Object.assign(job(s, id), { status: STATUS.Expired, refunded: str(a.refunded), finalT: t })
-      pushFeed(s, ev, { type: 'job_expired', jobId: id, actors: parties(id), amount: str(a.refunded) })
+      pushFeed(s, ev, { type: 'job_expired', jobId: id, jobNumber: num(id), actors: parties(id), amount: str(a.refunded) })
       break
     }
     case 'DeadlineExtended': job(s, str(a.jobId)).expiredAt = Number(a.newExpiredAt); break
@@ -162,13 +163,13 @@ export function applyEvent(s, ev) {
     case 'DisputeOpened': {
       const id = str(a.jobId)
       Object.assign(rt(id), { disputed: true, disputedT: t })
-      pushFeed(s, ev, { type: 'dispute_opened', jobId: id, actors: parties(id) })
+      pushFeed(s, ev, { type: 'dispute_opened', jobId: id, jobNumber: num(id), actors: parties(id) })
       break
     }
     case 'Contested': {
       const id = str(a.jobId)
       rt(id).contested = true
-      pushFeed(s, ev, { type: 'dispute_contested', jobId: id, actors: parties(id) })
+      pushFeed(s, ev, { type: 'dispute_contested', jobId: id, jobNumber: num(id), actors: parties(id) })
       break
     }
     case 'Settled': {
@@ -311,7 +312,7 @@ export function buildJobs(s) {
     .map(j => {
       const r = s.router[j.id]
       return {
-        id: j.id, client: j.client, provider: j.provider ?? null, status: j.status, budget: j.budget ?? '0',
+        id: j.id, number: j.number ?? null, client: j.client, provider: j.provider ?? null, status: j.status, budget: j.budget ?? '0',
         toProvider: j.toProvider ?? null, fee: j.fee ?? null, providerBps: j.providerBps ?? null,
         createdT: j.createdT ?? 0, fundedT: j.fundedT ?? null, submittedT: j.submittedT ?? null, finalT: j.finalT ?? null,
         expiredAt: j.expiredAt ?? 0, disputed: !!r?.disputed, disputedT: r?.disputedT ?? null, contested: !!r?.contested,

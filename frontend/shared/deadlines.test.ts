@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jobDeadlines, listingDeadlines, walletDeadlines, JOB_STATUS } from './deadlines.mjs'
+import { jobDeadlines, jobLabel, listingDeadlines, walletDeadlines, JOB_STATUS } from './deadlines.mjs'
 
 const B = '0x00000000000000000000000000000000000000b1'
 const S = '0x00000000000000000000000000000000000000a5'
@@ -83,5 +83,17 @@ describe('wallet ordering', () => {
     const jobs = [job({ id: '1', expiredAt: NOW + 5000 }), job({ id: '2', expiredAt: NOW + 100 }), job({ id: '3', expiredAt: NOW - 50 })]
     const out = walletDeadlines({ jobs, listings: [], bids: [] }, S, NOW)
     expect(out.map(d => d.jobId)).toEqual(['3', '2', '1'])
+  })
+})
+
+describe('job labels', () => {
+  it('prefers the sequence number and shortens long ids', () => {
+    expect(jobLabel({ id: '12345678901234567890', number: '3' })).toBe('#3')
+    expect(jobLabel({ id: '44884014938734748109469397392233938299427050293161174690299754895069744520295' })).toBe('#4488…0295')
+    expect(jobLabel({ id: '104' })).toBe('#104')
+  })
+  it('uses the label in deadline titles', () => {
+    const d = jobDeadlines(job({ id: '44884014938734748109469397392233938299427050293161174690299754895069744520295', number: '2' }), S, NOW)
+    expect(d[0].title).toBe('Deliver job #2')
   })
 })

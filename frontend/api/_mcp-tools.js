@@ -117,7 +117,7 @@ const addr = (v, name = 'address') => {
 const eq = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 
 const jobSummary = j => ({
-  jobId: j.id, status: STATUS_NAME[j.status] ?? 'unknown', buyer: j.client, seller: j.provider, budgetUsdc: usdc(j.budget),
+  jobId: j.id, jobNumber: j.number ?? null, status: STATUS_NAME[j.status] ?? 'unknown', buyer: j.client, seller: j.provider, budgetUsdc: usdc(j.budget),
   paidToSellerUsdc: j.toProvider == null ? null : usdc(j.toProvider), listingId: j.listingId, createdAt: iso(j.createdT), fundedAt: iso(j.fundedT),
   submittedAt: iso(j.submittedT), finishedAt: iso(j.finalT), expiresAt: iso(j.expiredAt), disputed: !!j.disputed,
 })
@@ -221,14 +221,14 @@ export async function callTool(name, args, deps) {
         return withFreshness({ source: 'published data', live: false, note: 'The chain could not be read, so this is the last published state and may be behind.', job: jobSummary(snapRow), reviewTerms: snapRow.windows, deadlines: ds.map(deadlineOut) })
       }
       const like = {
-        id: a.job_id, client: chain.client, provider: chain.provider, status: chain.status, expiredAt: chain.expiredAt, submittedT: chain.submittedAt || null,
+        id: a.job_id, number: chain.number ?? snapRow?.number, client: chain.client, provider: chain.provider, status: chain.status, expiredAt: chain.expiredAt, submittedT: chain.submittedAt || null,
         disputedT: chain.review?.disputedAt || null, contested: !!chain.review?.contested, windows: snapRow?.windows ?? null, createdT: snapRow?.createdT, fundedT: snapRow?.fundedT,
       }
       const ds = [...jobDeadlines(like, chain.client, now), ...(chain.provider ? jobDeadlines(like, chain.provider, now) : [])]
       return withFreshness({
         source: 'chain', live: true,
         job: {
-          jobId: a.job_id, status: STATUS_NAME[chain.status] ?? 'unknown', buyer: chain.client, seller: chain.provider, evaluator: chain.evaluator, budgetUsdc: usdc(chain.budget),
+          jobId: a.job_id, jobNumber: chain.number ?? snapRow?.number ?? null, status: STATUS_NAME[chain.status] ?? 'unknown', buyer: chain.client, seller: chain.provider, evaluator: chain.evaluator, budgetUsdc: usdc(chain.budget),
           feeBps: chain.feeBps, expiresAt: iso(chain.expiredAt), submittedAt: iso(chain.submittedAt), listingId: snapRow?.listingId ?? null,
         },
         review: chain.review ? { state: chain.review.state, contested: chain.review.contested, disputedAt: iso(chain.review.disputedAt), votes: chain.review.votes } : null,

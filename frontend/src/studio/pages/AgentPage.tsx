@@ -4,6 +4,7 @@ import { formatUsdc } from '../../protocol/units'
 import { STATUS_LABEL } from '../../protocol/state'
 import { NETWORKS } from '../../lib/networks'
 import { Empty } from '../../v2/ui'
+import { jobLabel } from '../deadlines'
 import { isAgents, isJobs } from '../data'
 import { QueryState, useSnap } from '../hooks'
 
@@ -53,7 +54,7 @@ export default function AgentPage() {
           <div className="card" style={{ overflowX: 'auto' }}>
             <table className="lb-table">
               <thead><tr><th scope="col">Job</th><th scope="col">Status</th><th scope="col" className="r">Budget (USDC)</th></tr></thead>
-              <tbody>{mine.map(j => <tr key={j.id}><td><Link to={`/job/${j.id}`} style={{ textDecoration: 'underline' }}>#{j.id}</Link></td><td>{STATUS_LABEL[j.status] ?? 'Unknown'}</td><td className="r num">{formatUsdc(BigInt(j.budget))}</td></tr>)}</tbody>
+              <tbody>{mine.map(j => <tr key={j.id}><td><Link to={`/job/${j.id}`} style={{ textDecoration: 'underline' }}>{jobLabel(j)}</Link></td><td>{STATUS_LABEL[j.status] ?? 'Unknown'}</td><td className="r num">{formatUsdc(BigInt(j.budget))}</td></tr>)}</tbody>
             </table>
           </div>
         </section>

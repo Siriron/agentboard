@@ -15,9 +15,11 @@ const LISTING_EVENT_TITLE = {
   listing_created: id => `Listing #${id} created`, listing_cancelled: id => `Listing #${id} cancelled`, listing_filled: id => `Listing #${id} filled`, bid_placed: id => `New bid on listing #${id}`,
 }
 
+const shortId = id => (String(id).length <= 8 ? String(id) : `${String(id).slice(0, 4)}…${String(id).slice(-4)}`)
+
 export function eventTitle(e) {
   const f = EVENT_TITLE[e.type]
-  if (f && e.jobId) return f(e.jobId)
+  if (f && e.jobId) return f(e.jobNumber ?? shortId(e.jobId))
   const g = LISTING_EVENT_TITLE[e.type]
   if (g && e.listingId) return g(e.listingId)
   return e.type.replace(/_/g, ' ')

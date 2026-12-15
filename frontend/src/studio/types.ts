@@ -11,7 +11,7 @@ export interface Overview {
   clients: number; providers: number; listings: number; openListings: number; series: DayPoint[]
 }
 export interface JobRow {
-  id: string; client: string; provider: string | null; status: number; budget: string
+  id: string; number?: string | null; client: string; provider: string | null; status: number; budget: string
   toProvider: string | null; fee: string | null; providerBps: number | null
   createdT: number; fundedT: number | null; submittedT: number | null; finalT: number | null
   expiredAt: number; disputed: boolean; disputedT: number | null; contested: boolean; listingId: string | null
@@ -20,7 +20,7 @@ export interface JobRow {
 /** Review, response and decision windows in seconds. Present only when the accepted bid's terms hash to what the router stored. */
 export interface Windows { mode: number; reviewWindow: number; responseWindow: number; decisionWindow: number; timeoutProviderBps: number }
 export interface BidRow { listingId: string; id: string; provider: string; price: string; validUntil: number; status: number; placedT: number; hasTerms: boolean }
-export interface EventRow { key: string; block: number; t: number; type: string; jobId?: string; listingId?: string; actors: string[]; amount?: string }
+export interface EventRow { key: string; block: number; t: number; type: string; jobId?: string; jobNumber?: string | null; listingId?: string; actors: string[]; amount?: string }
 export interface ListingRow {
   id: string; client: string; invitee: string | null; maxBudget: string; biddingEnds: number; status: number
   jobId: string | null; createdT: number; title: string; category: string; description: string; link: string

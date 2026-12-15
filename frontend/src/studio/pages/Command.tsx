@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { formatUsdc } from '../../protocol/units'
 import { STATUS_LABEL } from '../../protocol/state'
 import { Empty, short, useV2Wallet } from '../../v2/ui'
+import { jobLabel } from '../deadlines'
 import { isJobs, isOverview } from '../data'
 import { QueryState, useSnap } from '../hooks'
 import { activityFor } from '../logic'
@@ -64,7 +65,7 @@ function Mine() {
             <tbody>
               {a.recent.slice(0, 10).map(j => (
                 <tr key={j.id}>
-                  <td><Link to={`/job/${j.id}`} style={{ textDecoration: 'underline' }}>#{j.id}</Link></td>
+                  <td><Link to={`/job/${j.id}`} style={{ textDecoration: 'underline' }}>{jobLabel(j)}</Link></td>
                   <td>{j.client.toLowerCase() === account.toLowerCase() ? 'Buyer' : 'Seller'}</td>
                   <td>{STATUS_LABEL[j.status] ?? 'Unknown'}</td>
                   <td className="r num">{formatUsdc(BigInt(j.budget))}</td>

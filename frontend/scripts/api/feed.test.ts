@@ -66,6 +66,8 @@ describe('atom feed', () => {
   it('titles events readably', () => {
     expect(eventTitle({ type: 'job_completed', jobId: '5' })).toBe('Job #5 completed and paid')
     expect(eventTitle({ type: 'bid_placed', listingId: '9' })).toBe('New bid on listing #9')
+    expect(eventTitle({ type: 'job_funded', jobId: '4488401493873474810946939739223393829942705029316117469029975489506974452029', jobNumber: '4' })).toBe('Job #4 funded')
+    expect(eventTitle({ type: 'job_funded', jobId: '4488401493873474810946939739223393829942705029316117469029975489506974452029' })).toBe('Job #4488…2029 funded')
     expect(eventTitle({ type: 'something_new' })).toBe('something new')
   })
 })

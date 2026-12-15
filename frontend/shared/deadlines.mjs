@@ -13,6 +13,13 @@ export const JOB_STATUS = { Open: 1, Funded: 2, Submitted: 3, Completed: 4, Reje
 const DAY = 86400
 export const URGENT_WITHIN = DAY
 
+/** "#3" when the job's sequence number is known, otherwise a shortened id. Job ids are 77-digit numbers. */
+export function jobLabel(job) {
+  if (job.number !== undefined && job.number !== null && job.number !== '') return `#${job.number}`
+  const id = String(job.id)
+  return id.length <= 8 ? `#${id}` : `#${id.slice(0, 4)}…${id.slice(-4)}`
+}
+
 const same = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase()
 
 /**
@@ -34,7 +41,7 @@ export function jobDeadlines(job, address, now) {
   const out = []
   const jobId = job.id
   const w = job.windows ?? null
-  const label = `job #${jobId}`
+  const label = `job ${jobLabel(job)}`
 
   if (job.status === JOB_STATUS.Funded && job.expiredAt) {
     if (seller) out.push(item({ kind: 'deliver_by', role: 'seller', at: job.expiredAt, jobId, since: since(job), title: `Deliver ${label}`, detail: 'Submit your work before this time. After it, anyone can refund the buyer.' }, now))
