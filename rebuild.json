@@ -1,1 +1,0 @@
-{"lastBlock":"34697999","head":"36420797","updatedAt":1797304150,"stats":{"batches":452,"stepDowns":6,"retries":17,"rpcMs":20509,"sleepMs":587800,"maxPaceMs":6400,"errors":{"requested range too large":6,"rate limit exceeded":17}}}
