@@ -238,7 +238,7 @@ describe('runIndexer against a mock Arc RPC', () => {
     expect(r.stats.stepDowns).toBe(0)
     expect(r.stats.retries).toBeGreaterThanOrEqual(1)
     expect(r.stats.maxPaceMs).toBeGreaterThan(1)
-    expect(r.stats.errors['rate limit exceeded']).toBeGreaterThanOrEqual(1)
+    expect((r.stats.errors as Record<string, number>)['rate limit exceeded']).toBeGreaterThanOrEqual(1)
     expect(r.lastBlock).toBe('90000')
     expect(rpc.ranges.every(([f, t]) => t - f + 1 === 30_000 || t === 90_000)).toBe(true) // ranges stayed at full size
     expect(read('snapshots/agents.json').items[0].completed).toBe(1)
