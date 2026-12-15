@@ -24,9 +24,9 @@ function mkLog(abi: Abi, address: string, eventName: string, args: Record<string
 }
 
 interface Mock { url: string; ranges: Array<[number, number]>; close: () => Promise<void>; setHead: (n: number) => void; setDown: (v: boolean) => void; chain: { id: number } }
-interface MockOpts { delayFor?: (fromBlock: number) => number; rejectLargeBelow?: number }
+interface MockOpts { delayFor?: (fromBlock: number) => number; rejectLargeBelow?: number; rateLimitFirst?: number }
 async function startMock(logs: RawLog[], head: number, maxRange = 30_000, failFrom?: number, opts: MockOpts = {}): Promise<Mock> {
-  const m = { ranges: [] as Array<[number, number]>, head, down: false, chain: { id: 5042 } }
+  const m = { ranges: [] as Array<[number, number]>, head, down: false, chain: { id: 5042 }, limited: 0 }
   const server = http.createServer((req, res) => {
     let body = ''
     req.on('data', c => { body += c })
@@ -42,6 +42,7 @@ async function startMock(logs: RawLog[], head: number, maxRange = 30_000, failFr
             const f = (r.params as [{ fromBlock: string; toBlock: string }])[0]
             const from = parseInt(f.fromBlock, 16), to = parseInt(f.toBlock, 16)
             m.ranges.push([from, to])
+            if (opts.rateLimitFirst !== undefined && m.limited < opts.rateLimitFirst) { m.limited += 1; return err('rate limit exceeded') }
             if (failFrom !== undefined && from >= failFrom) return err('rate limited')
             if (opts.rejectLargeBelow !== undefined && from < opts.rejectLargeBelow && to - from + 1 > 2_000) return err('query exceeds max block range')
             if (to - from + 1 > maxRange) return err('query exceeds max block range')
@@ -228,6 +229,28 @@ describe('runIndexer against a mock Arc RPC', () => {
     await rpc.close()
     expect(Object.keys(r.stats.errors).join(' ')).toMatch(/range/)
     expect(Object.values(r.stats.errors as Record<string, number>).reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
+  })
+
+  it('answers a rate limit by waiting and asking again for the same range, never by asking for less', async () => {
+    const rpc = await startMock([created(150), funded(300), done(400)], 90_000, 30_000, undefined, { rateLimitFirst: 4 })
+    const r = await runIndexer({ ...base(rpc), steps: [30_000n, 10_000n, 2_000n], paceMs: 1, rateFloorMs: 1, maxPaceMs: 8 })
+    await rpc.close()
+    expect(r.stats.stepDowns).toBe(0)
+    expect(r.stats.retries).toBeGreaterThanOrEqual(1)
+    expect(r.stats.maxPaceMs).toBeGreaterThan(1)
+    expect(r.stats.errors['rate limit exceeded']).toBeGreaterThanOrEqual(1)
+    expect(r.lastBlock).toBe('90000')
+    expect(rpc.ranges.every(([f, t]) => t - f + 1 === 30_000 || t === 90_000)).toBe(true) // ranges stayed at full size
+    expect(read('snapshots/agents.json').items[0].completed).toBe(1)
+  })
+
+  it('gives up cleanly when the limit never lifts, keeping the progress it made', async () => {
+    const rpc = await startMock([created(150)], 100_000, 30_000, 31_000)
+    const r = await runIndexer({ ...base(rpc), steps: [10_000n] })
+    await rpc.close()
+    expect(r.lastError).toMatch(/getLogs 40100-50099: rate limited/)
+    expect(r.stats.retries).toBe(6)
+    expect(r.lastBlock).toBe('40099')
   })
 
   it('reports how the run went', async () => {

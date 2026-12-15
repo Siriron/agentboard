@@ -5,6 +5,8 @@
 //   ARC_RPC_URLS          comma-separated RPC URLs, tried in order (default: the public Arc mainnet endpoints)
 //   INDEXER_FROM_BLOCK    first block to scan on a fresh start (default: the app's V2 start block)
 //   INDEXER_BUDGET_MS     stop fetching after this long and publish what is done (default 270000)
+//   INDEXER_PACE_MS       pause between requests, doubled automatically after a rate limit (default 400)
+//   INDEXER_CONCURRENCY   ranges requested at once (default 1)
 //
 // Safe by construction: it checks the chain id, only advances the cursor over blocks it fully read, and
 // writes files atomically. If every RPC fails before any progress it exits non-zero and writes nothing.
@@ -58,7 +60,7 @@ async function mapLimit(items, limit, fn) {
 
 /** Run one indexing pass. Returns a summary. Throws when nothing could be read. */
 export async function runIndexer(opts = {}) {
-  const o = { ...DEFAULTS, dataDir: 'data', budgetMs: 270_000, paceMs: 0, concurrency: 2, log: () => {}, now: () => Math.floor(Date.now() / 1000), ...opts }
+  const o = { ...DEFAULTS, dataDir: 'data', budgetMs: 270_000, paceMs: 0, concurrency: 1, log: () => {}, now: () => Math.floor(Date.now() / 1000), ...opts }
   const addresses = { kernel: o.addresses.kernel, router: o.addresses.router, board: o.addresses.board }
   const stateFile = path.join(o.dataDir, 'state.json')
   const started = Date.now()
@@ -67,10 +69,12 @@ export async function runIndexer(opts = {}) {
   if (!state) { o.log('starting from a fresh state'); state = emptyState({ chainId: o.chainId, fromBlock: o.fromBlock, addresses }) }
 
   // A range or rate-limit error means "ask for less", so it must not wait for every backup endpoint to time out first.
-  // Only a clear "range too large" answer skips the backups. Rate limits, timeouts and server errors should try the next endpoint.
-  const rangeError = err => { const m = String(err?.details ?? err?.shortMessage ?? err?.message ?? ''); return !/rate|429|timeout|timed out|unavailable|capacity/i.test(m) && /\brange\b|too many (results|logs)|too large|response size|query returned more than|more than \d+ results/i.test(m) }
+  const message = err => String(err?.details ?? err?.shortMessage ?? err?.message ?? err)
+  const isRate = err => /rate|429|too many requests|capacity|unavailable|timeout|timed out/i.test(message(err))
+  // Only a clear "range too large" answer is about size. Rate limits and timeouts are about speed, so asking for less would only make more requests.
+  const isRange = err => !isRate(err) && /\brange\b|too many (results|logs)|too large|response size|query returned more than|more than \d+ results/i.test(message(err))
   const client = createPublicClient({
-    transport: fallback(o.rpcUrls.map(u => http(u, { timeout: 15_000, retryCount: 0 })), { retryCount: 1, shouldThrow: rangeError }),
+    transport: fallback(o.rpcUrls.map(u => http(u, { timeout: 15_000, retryCount: 0 })), { retryCount: 0, shouldThrow: isRange }),
   })
   const chain = await client.getChainId()
   if (chain !== o.chainId) throw new Error(`RPC reports chain ${chain}, expected ${o.chainId}`)
@@ -79,16 +83,34 @@ export async function runIndexer(opts = {}) {
   const addrs = [addresses.kernel, addresses.router, addresses.board]
   const fetchRange = (a, b) => client.getLogs({ address: addrs, fromBlock: a, toBlock: b })
   let from = BigInt(state.lastBlock) + 1n
-  let stepIdx = 0, okStreak = 0, recoverAfter = 12 // doubles each time a recovery is attempted, so a limit that keeps biting is not probed constantly
+  let stepIdx = 0, okStreak = 0, recoverAfter = 12 // doubles each time a recovery is attempted, so a size limit that keeps biting is not probed constantly
   let chunks = 0, events = 0, failed = false, lastError = ''
-  const stats = { batches: 0, stepDowns: 0, retries: 0, rpcMs: 0, sleepMs: 0, errors: {} }
-  const note = err => { const m = String(err?.details ?? err?.shortMessage ?? err?.message ?? err).replace(/\s+/g, ' ').slice(0, 90); stats.errors[m] = (stats.errors[m] ?? 0) + 1; if (Object.keys(stats.errors).length > 6) delete stats.errors[Object.keys(stats.errors)[0]] }
-  const fail = (where, err) => { failed = true; lastError = `${where}: ${String(err?.details ?? err?.shortMessage ?? err?.message ?? err).replace(/\s+/g, ' ').slice(0, 160)}`; o.log(lastError) }
+  const basePace = o.paceMs
+  let pace = basePace, calm = 0 // pause between batches; doubles on a rate limit and relaxes after a calm stretch
+  const stats = { batches: 0, stepDowns: 0, retries: 0, rpcMs: 0, sleepMs: 0, maxPaceMs: pace, errors: {} }
+  const fail = (where, err) => { failed = true; lastError = `${where}: ${message(err).replace(/\s+/g, ' ').slice(0, 160)}`; o.log(lastError) }
+  const note = err => { const m = message(err).replace(/\s+/g, ' ').slice(0, 90); stats.errors[m] = (stats.errors[m] ?? 0) + 1; if (Object.keys(stats.errors).length > 6) delete stats.errors[Object.keys(stats.errors)[0]] }
   const times = new Map()
+
+  /** One range failed. Shrink on a size error; on anything else wait, slow down and ask again. Returns { shrink } | { logs } | { error }. */
+  async function recover(a, b, firstError) {
+    let err = firstError
+    for (let attempt = 1; ; attempt++) {
+      note(err)
+      if (isRange(err) && stepIdx < o.steps.length - 1) { stepIdx += 1; stats.stepDowns += 1; okStreak = 0; o.log(`range ${a}-${b} too large, trying ${o.steps[stepIdx]} blocks`); return { shrink: true } }
+      if (isRate(err)) { pace = Math.min(Math.max(pace, o.rateFloorMs ?? 250) * 2, o.maxPaceMs ?? 8000); calm = 0; stats.maxPaceMs = Math.max(stats.maxPaceMs, pace) }
+      if (attempt > 6) return { error: err }
+      stats.retries += 1
+      const wait = o.retryDelayMs ?? Math.min(1500 * 2 ** attempt, 15_000)
+      stats.sleepMs += wait
+      await sleep(wait)
+      try { return { logs: await fetchRange(a, b) } } catch (e) { err = e }
+    }
+  }
 
   // Always attempt one batch; after that, stop when the time budget is spent or a read failed.
   while (from <= head && !failed && (chunks === 0 || Date.now() - started < o.budgetMs)) {
-    // Several ranges are requested at once but applied strictly in chain order.
+    // Several ranges can be requested at once, but they are applied strictly in chain order.
     const ranges = []
     for (let f = from; f <= head && ranges.length < o.concurrency;) {
       const t = (x => (x > head ? head : x))(f + o.steps[stepIdx] - 1n)
@@ -106,18 +128,10 @@ export async function runIndexer(opts = {}) {
         logs = settled[i].value
       } else {
         clean = false
-        const err = settled[i].reason
-        note(err)
-        if (stepIdx < o.steps.length - 1) { stepIdx += 1; stats.stepDowns += 1; okStreak = 0; o.log(`range ${a}-${b} failed, trying ${o.steps[stepIdx]} blocks`); break }
-        let ok = false // smallest range failed: back off a few times before giving up on this run
-        for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
-          stats.retries += 1
-          const wait = o.retryDelayMs ?? 2000 * attempt
-          stats.sleepMs += wait
-          await sleep(wait)
-          try { logs = await fetchRange(a, b); ok = true } catch (e2) { note(e2) }
-        }
-        if (!ok) { fail(`getLogs ${a}-${b}`, err); break }
+        const r = await recover(a, b, settled[i].reason)
+        if (r.shrink) break
+        if (r.error) { fail(`getLogs ${a}-${b}`, r.error); break }
+        logs = r.logs
       }
 
       const decoded = []
@@ -129,11 +143,11 @@ export async function runIndexer(opts = {}) {
       }
       const need = [...new Set(decoded.map(d => d.blockNumber))].filter(x => !times.has(x))
       try {
-        await mapLimit(need, 4, async x => {
+        await mapLimit(need, 2, async x => {
           const blk = await client.getBlock({ blockNumber: x })
           times.set(x, Number(blk.timestamp))
         })
-      } catch (err) { fail(`block timestamps near ${a}`, err); break }
+      } catch (err) { note(err); fail(`block timestamps near ${a}`, err); break }
 
       applyEvents(state, decoded.map(d => ({ name: d.name, args: d.args, block: d.block, logIndex: d.logIndex, t: times.get(d.blockNumber) })))
       state.lastBlock = String(b)
@@ -142,9 +156,13 @@ export async function runIndexer(opts = {}) {
       events += decoded.length
       if (chunks % 20 === 0) writeAtomic(stateFile, json(state)) // resumable progress during a long backfill
     }
-    // After a clean stretch, try larger ranges again.
-    if (clean && !failed) { okStreak += ranges.length; if (okStreak >= recoverAfter && stepIdx > 0) { stepIdx -= 1; okStreak = 0; recoverAfter = Math.min(recoverAfter * 2, 400) } }
-    if (o.paceMs) await sleep(o.paceMs)
+    if (clean && !failed) {
+      okStreak += ranges.length
+      if (okStreak >= recoverAfter && stepIdx > 0) { stepIdx -= 1; okStreak = 0; recoverAfter = Math.min(recoverAfter * 2, 400) } // try larger ranges again
+      calm += 1
+      if (calm >= 8 && pace > basePace) { pace = Math.max(basePace, Math.floor(pace / 2)); calm = 0 }
+    }
+    if (pace && !failed) { stats.sleepMs += pace; await sleep(pace) }
   }
 
   if (chunks === 0 && failed) throw new Error('no blocks could be read from any RPC; nothing was written')
@@ -172,8 +190,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     rpcUrls: env.ARC_RPC_URLS ? env.ARC_RPC_URLS.split(',').map(s => s.trim()).filter(Boolean) : DEFAULTS.rpcUrls,
     fromBlock: BigInt(env.INDEXER_FROM_BLOCK || DEFAULTS.fromBlock),
     budgetMs: Number(env.INDEXER_BUDGET_MS || 270_000),
-    paceMs: Number(env.INDEXER_PACE_MS || 100),
-    concurrency: Number(env.INDEXER_CONCURRENCY || 2),
+    paceMs: Number(env.INDEXER_PACE_MS || 400),
+    concurrency: Number(env.INDEXER_CONCURRENCY || 1),
     log: m => console.log(`[indexer] ${m}`),
   }).then(r => { console.log(`[indexer] done ${JSON.stringify(r)}`) }).catch(err => { console.error(`[indexer] failed: ${err?.message ?? err}`); process.exit(1) })
 }
