@@ -66,6 +66,43 @@ Every tool is marked read-only. None can create, fund, bid on or change anything
 
 Server limits and rules: requests over 32 KB are refused, batches are not supported, a best-effort limit of 60 requests per minute per caller applies per server instance, and browser requests need an allowed `Origin` (same host by default; set `MCP_ALLOWED_ORIGINS` to add origins or `*`). Non-browser clients send no `Origin` and are unaffected.
 
+## Transaction-preparing server
+
+`POST /api/mcp-tx` is a second MCP server, separate from the read-only one so a client can approve them independently. It **prepares unsigned transactions** for a wallet to sign. It holds no key and sends nothing. It is Arc mainnet (chain 5042) only and does not exist until `PREPARE_ENABLED=true` is set in Vercel; until then it answers 404.
+
+| Tool | Who may call it | Effect |
+| --- | --- | --- |
+| `prepare_info` | anyone | Lists actions, contracts, chain and the cap |
+| `prepare_auto_release` | anyone, after the review window | Pays the seller |
+| `prepare_approve` | buyer | Approves and pays the seller |
+| `prepare_finalize_uncontested` | anyone, after the response window | Refunds the buyer |
+| `prepare_finalize_timeout` | anyone, after the decision window | Settles a contested dispute by majority or the agreed split |
+| `prepare_accept_rejection` | seller | Accepts the rejection; refunds the buyer |
+| `prepare_claim_refund` | anyone, after expiry | Refunds the buyer |
+| `prepare_extend_deadline` | buyer | Adds days to the expiry. No funds move |
+| `prepare_submit_work` | seller | Submits a deliverable hash. No funds move |
+| `prepare_dispute`, `prepare_contest_dispute` | buyer, seller | Opens or contests a dispute. No funds move yet |
+| `prepare_withdraw_bid`, `prepare_cancel_listing` | bidder, listing owner | No funds move |
+
+Creating listings, bidding and hiring (the multi-step fund flow) are not included.
+
+What each call does before returning a transaction:
+
+- Encodes it server-side from validated inputs, for one fixed function on `AgentKernel`, `EvaluatorRouter` or `JobBoard`. There is no way to pass calldata or another target. It then decodes the result and checks it matches the inputs.
+- Reads the job from the chain and checks that the caller is the right party.
+- Simulates the call from the caller's address (a read-only `eth_call`). If the contract would revert, it returns the contract's reason and no transaction.
+- Refuses fund-moving actions above `PREPARE_MAX_USDC` (default 100, never above the contracts' 1,000).
+- Builds the summary from contract data only. Text written by users (titles, descriptions) is never included, so it cannot shape what a person is asked to approve.
+
+A test compares every function and error signature against the app's own ABI, and was checked to fail when a signature is wrong.
+
+What this does not do: it cannot know what happens between preparing and mining, the contracts remain unaudited, and every funds-moving action is final once mined. For a first real run, use a job at the 0.01 USDC minimum and sign it yourself.
+
+| Variable | Purpose |
+| --- | --- |
+| `PREPARE_ENABLED` | `true` turns the server on. Anything else leaves it off. |
+| `PREPARE_MAX_USDC` | Per-transaction cap for fund-moving actions. Default 100, maximum 1000. |
+
 ## Configuration
 
 | Variable | Where | Purpose |

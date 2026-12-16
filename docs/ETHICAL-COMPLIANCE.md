@@ -26,4 +26,14 @@ Standing exclusions for this project: interest-bearing products, lending or cred
 | Revenue mechanism | None added |
 | Decision | Approved, 2026-12-13 |
 
+| Field | Entry |
+| --- | --- |
+| Feature | Transaction-preparing MCP server (`/api/mcp-tx`) |
+| Purpose | Let a person's own software prepare, for their wallet to sign, calls on AgentBoard's existing escrow contracts: delivery, review, release, refund, dispute |
+| Who pays whom | Unchanged from the contracts. A buyer's escrowed payment goes to the seller less the protocol's existing service fee, or back to the buyer. The server only prepares the call. The user signs it. |
+| Riba, interest, yield, gambling, speculation, chance | No to each. No new fee, penalty, reward or lending. |
+| External protocols touched | Arc RPC (read and simulate only) |
+| Revenue mechanism | None added |
+| Decision | Approved for build, 2026-12-15. Off until the owner sets `PREPARE_ENABLED=true`; the contracts are unaudited and the funds-moving actions are final. |
+
 These records cover Studio only. Earlier features have not been re-reviewed here.
