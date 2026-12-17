@@ -7,7 +7,7 @@
 //
 // Amounts are USDC base units (6 decimals) and are stored and published as decimal strings.
 
-import { encodeAbiParameters, getAddress, keccak256 } from 'viem'
+import { evalConfigHash, normaliseConfig } from '../../shared/terms.mjs'
 
 export const SCHEMA_VERSION = 1 // shape of the published snapshot files
 export const STATE_VERSION = 3 // shape of the indexer's own state; bumping it rebuilds from the start block
@@ -53,27 +53,7 @@ function decodeDataUriJson(uri, maxLen) {
   } catch { return null }
 }
 
-const uint = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null)
-
-/** Terms a bid commits to. Returns null unless every field is well formed. */
-export function normaliseConfig(c) {
-  if (!c || typeof c !== 'object') return null
-  const mode = uint(Number(c.mode), 2), review = uint(Number(c.reviewWindow), 0xffffffff), response = uint(Number(c.responseWindow), 0xffffffff)
-  const decision = uint(Number(c.decisionWindow), 0xffffffff), bps = uint(Number(c.timeoutProviderBps), 10_000)
-  if ([mode, review, response, decision, bps].some(x => x === null) || !Array.isArray(c.validators) || c.validators.length > 5) return null
-  try {
-    const validators = c.validators.map(v => getAddress(String(v)))
-    return { mode, reviewWindow: review, responseWindow: response, decisionWindow: decision, timeoutProviderBps: bps, validators }
-  } catch { return null }
-}
-
-/** The router's `computeConfigHash`: keccak256(abi.encode(mode, review, response, decision, timeoutBps, validators, arbitrator)). */
-export function evalConfigHash(cfg, arbitrator) {
-  return keccak256(encodeAbiParameters(
-    [{ type: 'uint8' }, { type: 'uint32' }, { type: 'uint32' }, { type: 'uint32' }, { type: 'uint16' }, { type: 'address[]' }, { type: 'address' }],
-    [cfg.mode, cfg.reviewWindow, cfg.responseWindow, cfg.decisionWindow, cfg.timeoutProviderBps, cfg.validators, getAddress(arbitrator)],
-  ))
-}
+export { evalConfigHash, normaliseConfig }
 
 /** Review, response and decision windows for a job, only when the accepted bid's terms hash to what the router stored. */
 export function resolveTerms(s, jobId, listingByJob) {

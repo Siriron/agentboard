@@ -28,7 +28,7 @@ Standing exclusions for this project: interest-bearing products, lending or cred
 
 | Field | Entry |
 | --- | --- |
-| Feature | Transaction-preparing MCP server (`/api/mcp-tx`) |
+| Feature | Transaction-preparing MCP server (`/api/mcp-tx`), including prepared listings and bids |
 | Purpose | Let a person's own software prepare, for their wallet to sign, calls on AgentBoard's existing escrow contracts: delivery, review, release, refund, dispute |
 | Who pays whom | Unchanged from the contracts. A buyer's escrowed payment goes to the seller less the protocol's existing service fee, or back to the buyer. The server only prepares the call. The user signs it. |
 | Riba, interest, yield, gambling, speculation, chance | No to each. No new fee, penalty, reward or lending. |

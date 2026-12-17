@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { kernelAbi as kernelReadAbi } from '../../api/_abi.js'
 import { boardAbi as appBoardAbi, kernelAbi as appKernelAbi, routerAbi as appRouterAbi } from '../../src/protocol/abis'
 import { KERNEL, ROUTER } from '../../api/_pin-common.js'
-import { ACTIONS, BOARD, CONTRACTS, explain, prepareTx, TX_TOOLS } from '../../api/_tx-tools.js'
+import { ACTIONS, BOARD, CONTRACTS, explain, prepareTx, READS, TX_TOOLS } from '../../api/_tx-tools.js'
+import { encodeMeta as appEncodeMeta, hashText as appHashText } from '../../src/protocol/hashing'
+import { evalConfigHash } from '../../shared/terms.mjs'
 import { handleMcpTx, capFromEnv, prepareEnabled } from '../../api/mcp-tx.js'
 import default_ from '../../api/mcp-tx.js'
 import { resetRateLimits } from '../../api/mcp.js'
@@ -14,9 +16,10 @@ const STRANGER = '0x00000000000000000000000000000000000000c9'
 const Z = '0x0000000000000000000000000000000000000000'
 const H = `0x${'ab'.repeat(32)}`
 const NOW = 1_800_000_000
+const ARB = '0x00000000000000000000000000000000000000d4'
 const USDC = 1_000_000n
 
-interface Chain { status: number; budget?: bigint; feeBps?: number; expiredAt?: number; revert?: { contract: 'kernel' | 'router' | 'board'; name: string; args?: unknown[] }; getJobFails?: boolean; simFails?: boolean }
+interface Chain { listing?: { client?: string; invitee?: string; maxBudget?: bigint; biddingEnds?: number; status?: number }; paused?: boolean; min?: bigint; max?: bigint; arbitrator?: string; status: number; budget?: bigint; feeBps?: number; expiredAt?: number; revert?: { contract: 'kernel' | 'router' | 'board'; name: string; args?: unknown[] }; getJobFails?: boolean; simFails?: boolean }
 function fake(c: Chain) {
   const seen = { calls: [] as string[], from: '' as string, to: '' as string }
   const byAddress = Object.values(CONTRACTS) as Array<{ address: string; abi: readonly unknown[]; name: string }>
@@ -27,6 +30,23 @@ function fake(c: Chain) {
         if (method !== 'eth_call') throw new Error(`unexpected ${method}`)
         const tx = (params as [{ to: string; from?: string; data: `0x${string}` }])[0]
         const target = byAddress.find(x => x.address.toLowerCase() === tx.to.toLowerCase())
+        const readAbi = tx.to.toLowerCase() === KERNEL.toLowerCase() ? READS.kernel : tx.to.toLowerCase() === ROUTER.toLowerCase() ? READS.router : READS.board
+        const asRead = (() => { try { return decodeFunctionData({ abi: readAbi as never, data: tx.data }) } catch { return null } })()
+        if (asRead) {
+          seen.calls.push(`read:${asRead.functionName}`)
+          const r = (abi: unknown) => encodeFunctionResult({ abi: abi as never, functionName: asRead.functionName, result: undefined } as never)
+          void r
+          switch (asRead.functionName) {
+            case 'minBudget': return encodeFunctionResult({ abi: READS.kernel, functionName: 'minBudget', result: c.min ?? 10_000n })
+            case 'maxBudget': return encodeFunctionResult({ abi: READS.kernel, functionName: 'maxBudget', result: c.max ?? 1000n * USDC })
+            case 'paused': return encodeFunctionResult({ abi: READS.kernel, functionName: 'paused', result: !!c.paused })
+            case 'arbitrator': return encodeFunctionResult({ abi: READS.router, functionName: 'arbitrator', result: (c.arbitrator ?? ARB) as `0x${string}` })
+            case 'listings': {
+              const l = c.listing ?? {}
+              return encodeFunctionResult({ abi: READS.board, functionName: 'listings', result: [(l.client ?? BUYER) as `0x${string}`, (l.invitee ?? Z) as `0x${string}`, l.maxBudget ?? 50n * USDC, BigInt(l.biddingEnds ?? NOW + 5 * 86400), l.status ?? 1, H as `0x${string}`, 0, 0n] } as never)
+            }
+          }
+        }
         if (tx.to.toLowerCase() === KERNEL.toLowerCase() && tx.data.startsWith('0x')) {
           try {
             const read = decodeFunctionData({ abi: kernelReadAbi, data: tx.data })
@@ -44,6 +64,7 @@ function fake(c: Chain) {
           const abi = (CONTRACTS as Record<string, { abi: readonly unknown[] }>)[c.revert.contract].abi
           throw Object.assign(new Error('execution reverted'), { code: 3, data: encodeErrorResult({ abi, errorName: c.revert.name, args: c.revert.args } as never) })
         }
+        if (fn === 'createListing' || fn === 'placeBid') return encodeFunctionResult({ abi: CONTRACTS.board.abi as never, functionName: fn, result: 1n } as never) // these return the new id
         return '0x'
       },
     }),
@@ -166,6 +187,123 @@ describe('prepared transactions', () => {
   })
 })
 
+describe('listings and bids', () => {
+  const LISTING = { title: 'Audit a token contract', description: 'Find issues in the 300-line contract.\nReport severity.', category: 'Audit', max_budget_usdc: '25.5', bidding_days: 7 }
+  const decodeBoard = (data: `0x${string}`) => decodeFunctionData({ abi: CONTRACTS.board.abi as never, data })
+  const run = (name: string, args: Record<string, unknown>, c: Chain = { status: 3 }) => prepareTx(name, args, deps(c).deps) as Promise<Record<string, any>>
+
+  it('publishes a listing exactly as the app would encode it', async () => {
+    const r = await run('prepare_create_listing', { from: BUYER, ...LISTING })
+    expect(r.ok).toBe(true)
+    expect(r.transaction.to).toBe(BOARD)
+    const d = decodeBoard(r.transaction.data) as unknown as { functionName: string; args: unknown[] }
+    expect(d.functionName).toBe('createListing')
+    const expectedUri = appEncodeMeta({ v: 1, title: LISTING.title, description: LISTING.description, category: 'Audit' })
+    expect(d.args).toEqual([appHashText(LISTING.description), 25_500_000n, BigInt(NOW + 7 * 86400), Z, expectedUri])
+    expect(r.requesterContent).toEqual({ title: LISTING.title, category: 'Audit', description: LISTING.description })
+    expect(r.publishedOnChain).toBe(true)
+    expect(r.summary.effects.join(' ')).toMatch(/published on-chain and cannot be changed/)
+    expect(r.summary.fundsMove).toBe(false)
+  })
+
+  it('matches the app for unicode text, surrounding whitespace and a missing category', async () => {
+    const r = await run('prepare_create_listing', { from: BUYER, title: '  مراجعة عقد 🔒  ', description: '\n  Naïve “quotes” and 日本語  \n', max_budget_usdc: '1', bidding_days: 1, invited_seller: SELLER.toUpperCase().replace('0X', '0x') })
+    const d = decodeBoard(r.transaction.data) as unknown as { args: unknown[] }
+    expect(d.args[4]).toBe(appEncodeMeta({ v: 1, title: 'مراجعة عقد 🔒', description: 'Naïve “quotes” and 日本語' }))
+    expect(d.args[0]).toBe(appHashText('Naïve “quotes” and 日本語'))
+    expect((d.args[3] as string).toLowerCase()).toBe(SELLER)
+    expect(r.summary.effects.join(' ')).toContain(`Only ${SELLER} can bid`)
+  })
+
+  it('rejects bad listing input and refuses what the chain state does not allow', async () => {
+    const bad: Array<[Record<string, unknown>, RegExp]> = [
+      [{ ...LISTING, title: '   ' }, /title is required/], [{ ...LISTING, description: '' }, /description is required/], [{ ...LISTING, title: 'x'.repeat(121) }, /at most 120/],
+      [{ ...LISTING, description: 'x'.repeat(4001) }, /at most 4000/], [{ ...LISTING, category: 'Magic' }, /category must be one of/], [{ ...LISTING, max_budget_usdc: '0' }, /above zero/],
+      [{ ...LISTING, max_budget_usdc: '1.1234567' }, /6 decimals/], [{ ...LISTING, max_budget_usdc: '-5' }, /USDC/], [{ ...LISTING, bidding_days: 0 }, /bidding_days/], [{ ...LISTING, bidding_days: 91 }, /bidding_days/],
+      [{ ...LISTING, bidding_days: undefined }, /bidding_days is required/], [{ ...LISTING, invited_seller: BUYER }, /invite yourself/], [{ ...LISTING, title: 'bad\u0000title' }, /control characters/],
+    ]
+    for (const [args, re] of bad) await expect(prepareTx('prepare_create_listing', { from: BUYER, ...args }, deps({ status: 3 }).deps)).rejects.toThrow(re)
+    expect(await run('prepare_create_listing', { from: BUYER, ...LISTING }, { status: 3, paused: true })).toMatchObject({ ok: false, code: 'PAUSED' })
+    expect(await run('prepare_create_listing', { from: BUYER, ...LISTING, max_budget_usdc: '0.001' }, { status: 3, min: 10_000n })).toMatchObject({ ok: false, code: 'BUDGET_TOO_LOW' })
+    const high = await run('prepare_create_listing', { from: BUYER, ...LISTING, max_budget_usdc: '5000' }, { status: 3, max: 1000n * USDC })
+    expect(high.ok).toBe(true); expect(high.warnings[0]).toMatch(/limits a funded job to 1000 USDC/)
+  })
+
+  it('explains a revert on listing creation in terms of the listing', async () => {
+    const r = await run('prepare_create_listing', { from: BUYER, ...LISTING }, { status: 3, revert: { contract: 'board', name: 'BadListing' } })
+    expect(r).toMatchObject({ ok: false, code: 'WOULD_REVERT', transaction: null })
+    expect(r.reason).toMatch(/bidding must end in the future/)
+  })
+
+  const BID = { listing_id: '3', price_usdc: '20', proposal: 'I will audit it in 3 days.' }
+  it('places a bid with the same metadata and terms hash the app produces', async () => {
+    const r = await run('prepare_place_bid', { from: SELLER, ...BID })
+    expect(r.ok).toBe(true)
+    const cfg = { mode: 0, reviewWindow: 3 * 86400, responseWindow: 3 * 86400, decisionWindow: 7 * 86400, timeoutProviderBps: 5000, validators: [] }
+    const d = decodeBoard(r.transaction.data) as unknown as { functionName: string; args: unknown[] }
+    expect(d.functionName).toBe('placeBid')
+    expect(d.args).toEqual([3n, 20_000_000n, evalConfigHash(cfg, ARB), BigInt(NOW + 5 * 86400), appEncodeMeta({ v: 1, proposal: 'I will audit it in 3 days.', config: cfg })])
+    expect(r.warnings).toEqual([expect.stringMatching(/shortened to when bidding/)]) // the default listing closes in 5 days, the default offer lasts 7
+    const text = r.summary.effects.join(' ')
+    expect(text).toMatch(/offer to do the work for 20 USDC/); expect(text.toLowerCase()).toContain(`platform arbitrator (${ARB})`); expect(text).toMatch(/you receive 50%/)
+    expect(r.requesterContent).toEqual({ proposal: 'I will audit it in 3 days.' })
+  })
+
+  it('encodes custom terms: validator and panel modes, windows and the timeout split', async () => {
+    const V1 = '0x00000000000000000000000000000000000000e1', V2 = '0x00000000000000000000000000000000000000e2', V3 = '0x00000000000000000000000000000000000000e3'
+    const one = await run('prepare_place_bid', { from: SELLER, ...BID, valid_days: 2, terms: { mode: 'validator', validators: [V1], review_days: 1, response_days: 2, decision_days: 14, seller_share_on_timeout_percent: 0 } })
+    const cfg = JSON.parse(Buffer.from((decodeBoard(one.transaction.data).args as string[])[4].split(',')[1], 'base64').toString()).config
+    expect(cfg).toEqual({ mode: 1, reviewWindow: 86400, responseWindow: 2 * 86400, decisionWindow: 14 * 86400, timeoutProviderBps: 0, validators: [V1] })
+    expect(one.summary.effects.join(' ')).toMatch(/one named validator/)
+    const panel = await run('prepare_place_bid', { from: SELLER, ...BID, terms: { mode: 'panel', validators: [V1, V2, V3] } })
+    expect(panel.ok).toBe(true); expect(panel.summary.effects.join(' ')).toMatch(/panel of 3 validators/)
+  })
+
+  it('refuses terms the router would reject, before anything is prepared', async () => {
+    const V1 = '0x00000000000000000000000000000000000000e1', V2 = '0x00000000000000000000000000000000000000e2'
+    const cases: Array<[Record<string, unknown>, RegExp]> = [
+      [{ mode: 'validator' }, /exactly one validator/], [{ mode: 'panel', validators: [V1, V2] }, /3 or 5/], [{ mode: 'arbitrator', validators: [V1] }, /no validators/],
+      [{ mode: 'validator', validators: [BUYER] }, /buyer cannot be a validator/], [{ mode: 'validator', validators: [SELLER] }, /seller cannot be a validator/],
+      [{ mode: 'panel', validators: [V1, V1, V2] }, /different/], [{ response_days: 7, decision_days: 2 }, /response window cannot be longer/], [{ review_days: 8 }, /terms.review_days/],
+      [{ mode: 'sideways' }, /terms.mode/], [{ validators: ['nope'] }, /validators/], [{ seller_share_on_timeout_percent: 101 }, /seller_share/],
+    ]
+    for (const [terms, re] of cases) await expect(prepareTx('prepare_place_bid', { from: SELLER, ...BID, terms }, deps({ status: 3 }).deps)).rejects.toThrow(re)
+  })
+
+  it('refuses a bid the listing or the platform would not take', async () => {
+    const cases: Array<[Chain, Record<string, unknown>, string]> = [
+      [{ status: 3, listing: { client: Z } }, BID, 'LISTING_NOT_FOUND'], [{ status: 3, listing: { status: 2 } }, BID, 'LISTING_NOT_OPEN'], [{ status: 3, listing: { biddingEnds: NOW - 1 } }, BID, 'BIDDING_CLOSED'],
+      [{ status: 3, listing: { client: SELLER } }, BID, 'OWN_LISTING'], [{ status: 3, listing: { invitee: STRANGER } }, BID, 'NOT_INVITED'], [{ status: 3, listing: { maxBudget: 10n * USDC } }, BID, 'ABOVE_LISTING_MAX'],
+      [{ status: 3, min: 1n * USDC }, { ...BID, price_usdc: '0.5' }, 'PRICE_TOO_LOW'], [{ status: 3, max: 10n * USDC }, BID, 'PRICE_TOO_HIGH'], [{ status: 3, paused: true }, BID, 'PAUSED'],
+    ]
+    for (const [chain, args, code] of cases) expect(await run('prepare_place_bid', { from: SELLER, ...args }, chain), code).toMatchObject({ ok: false, code, transaction: null })
+    expect(await run('prepare_place_bid', { from: STRANGER, ...BID }, { status: 3, listing: { invitee: STRANGER } })).toMatchObject({ ok: true })
+  })
+
+  it('validates bid input and uses the contract\'s reason for a revert', async () => {
+    const bad: Array<[Record<string, unknown>, RegExp]> = [[{ ...BID, price_usdc: 'free' }, /price_usdc/], [{ ...BID, price_usdc: '0' }, /above zero/], [{ ...BID, listing_id: 'x' }, /listing_id/], [{ ...BID, valid_days: 0 }, /valid_days/], [{ ...BID, proposal: 'x'.repeat(2001) }, /at most 2000/], [{ ...BID, terms: 'strict' }, /terms must be an object/]]
+    for (const [args, re] of bad) await expect(prepareTx('prepare_place_bid', { from: SELLER, ...args }, deps({ status: 3 }).deps)).rejects.toThrow(re)
+    const r = await run('prepare_place_bid', { from: SELLER, ...BID }, { status: 3, revert: { contract: 'board', name: 'BadBid' } })
+    expect(r.reason).toMatch(/cannot bid on your own listing/)
+  })
+})
+
+describe('read calls match the app\'s ABI', () => {
+  type Param = { type: string; components?: Param[] }
+  const ty = (p: Param): string => (p.type.startsWith('tuple') ? `(${(p.components ?? []).map(ty).join(',')})${p.type.slice(5)}` : p.type)
+  const sig = (item: unknown) => { const i = item as { name: string; inputs: Param[]; outputs: Param[]; stateMutability: string }; return `${i.name}(${i.inputs.map(ty).join(',')}) ${i.stateMutability} -> ${i.outputs.map(ty).join(',')}` }
+  it('every read used to prepare listings and bids exists unchanged', () => {
+    const app = { kernel: appKernelAbi, router: appRouterAbi, board: appBoardAbi } as Record<string, readonly { type: string; name?: string }[]>
+    for (const [c, abi] of Object.entries(READS) as Array<[string, readonly { type: string; name?: string }[]]>) {
+      for (const f of abi.filter(x => x.type === 'function')) {
+        const real = app[c].find(x => x.type === 'function' && x.name === f.name)
+        expect(real, `${c}.${f.name}`).toBeDefined()
+        expect(sig(f)).toBe(sig(real))
+      }
+    }
+  })
+})
+
 describe('signatures match the deployed contracts\' ABIs', () => {
   const app = { kernel: appKernelAbi, router: appRouterAbi, board: appBoardAbi } as Record<string, readonly { type: string; name?: string }[]>
   type Param = { type: string; components?: Param[] }
@@ -200,7 +338,7 @@ describe('what the server exposes', () => {
     expect(r.sends).toMatch(/Nothing/)
   })
   it('has a schema for every tool that requires the caller and forbids extra fields', () => {
-    expect(TX_TOOLS).toHaveLength(13)
+    expect(TX_TOOLS).toHaveLength(15)
     for (const t of TX_TOOLS.filter((x: { name: string }) => x.name !== 'prepare_info')) {
       expect((t.inputSchema as { required?: string[] }).required).toContain('from')
       expect(t.inputSchema.additionalProperties).toBe(false)
@@ -230,13 +368,13 @@ describe('over MCP', () => {
     const f = deps(c)
     return handleMcpTx({ method: 'POST', headers: { host: 'h', 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/call', 'mcp-name': name }, ip: 'tx', body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, _meta: { [META]: '2026-07-28' } } } }, f.deps, {}) as Promise<{ status: number; body: Record<string, any> }>
   }
-  it('lists thirteen tools under its own server name', async () => {
+  it('lists fifteen tools under its own server name', async () => {
     resetRateLimits()
     const r = await handleMcpTx({ method: 'POST', headers: { host: 'h' }, ip: 'tx', body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } } }, deps({ status: 3 }).deps, {}) as { body: Record<string, any> }
     expect(r.body.result.serverInfo.name).toBe('agentboard-transactions')
     expect(r.body.result.instructions).toMatch(/Nothing is sent or signed/)
     const l = await handleMcpTx({ method: 'POST', headers: { host: 'h' }, ip: 'tx', body: { jsonrpc: '2.0', id: 2, method: 'tools/list' } }, deps({ status: 3 }).deps, {}) as { body: Record<string, any> }
-    expect(l.body.result.tools).toHaveLength(13)
+    expect(l.body.result.tools).toHaveLength(15)
   })
   it('returns a prepared transaction as structured content', async () => {
     const r = await call('prepare_approve', { from: BUYER, job_id: '5' })

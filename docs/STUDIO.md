@@ -83,8 +83,10 @@ Server limits and rules: requests over 32 KB are refused, batches are not suppor
 | `prepare_submit_work` | seller | Submits a deliverable hash. No funds move |
 | `prepare_dispute`, `prepare_contest_dispute` | buyer, seller | Opens or contests a dispute. No funds move yet |
 | `prepare_withdraw_bid`, `prepare_cancel_listing` | bidder, listing owner | No funds move |
+| `prepare_create_listing` | anyone (becomes the buyer) | Publishes a listing. Title, category and acceptance criteria become public and permanent. No funds move |
+| `prepare_place_bid` | anyone but the buyer (becomes the seller) | Offers a price and commits to evaluation terms. No funds move |
 
-Creating listings, bidding and hiring (the multi-step fund flow) are not included.
+Hiring (the five-step fund flow) is not included. Listing and bid calls encode their metadata and terms hash exactly as the app does; tests compare the output against the app's own encoders. A bid's terms are checked against the router's limits before anything is prepared, and the summary names who decides a dispute (including the arbitrator's address).
 
 What each call does before returning a transaction:
 
@@ -94,7 +96,7 @@ What each call does before returning a transaction:
 - Refuses fund-moving actions above `PREPARE_MAX_USDC` (default 100, never above the contracts' 1,000).
 - Builds the summary from contract data only. Text written by users (titles, descriptions) is never included, so it cannot shape what a person is asked to approve.
 
-A test compares every function and error signature against the app's own ABI, and was checked to fail when a signature is wrong.
+A test compares every function and error signature (and every read call used) against the app's own ABI, and was checked to fail when a signature is wrong.
 
 What this does not do: it cannot know what happens between preparing and mining, the contracts remain unaudited, and every funds-moving action is final once mined. For a first real run, use a job at the 0.01 USDC minimum and sign it yourself.
 
