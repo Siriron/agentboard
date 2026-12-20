@@ -1,8 +1,8 @@
 // AgentBoard transaction-preparing MCP server (POST /api/mcp-tx). Arc mainnet only.
 // It prepares unsigned transactions for a user's wallet to sign. It holds no key and sends nothing.
 // Off until PREPARE_ENABLED=true is set, so it cannot be reached by accident.
-import { createPublicClient, http } from 'viem'
-import { RPC, chain } from './_pin-common.js'
+import { createPublicClient } from 'viem'
+import { chain, studioTransport } from './_pin-common.js'
 import { createMcp } from './_mcp-core.js'
 import { ToolError } from './_mcp-tools.js'
 import { prepareTx, TX_TOOLS } from './_tx-tools.js'
@@ -22,7 +22,7 @@ export const capFromEnv = (env = process.env) => {
 }
 export const prepareEnabled = (env = process.env) => env.PREPARE_ENABLED === 'true'
 
-const client = createPublicClient({ chain, transport: http(RPC, { timeout: 8000, retryCount: 1 }) })
+const client = createPublicClient({ chain, transport: studioTransport() })
 const terms = async jobId => {
   try { return (await loadSnapshot('jobs')).items.find(j => j.id === jobId)?.windows ?? null } catch { return null }
 }

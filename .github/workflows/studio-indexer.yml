@@ -53,6 +53,8 @@ jobs:
         env:
           DATA_DIR: ${{ github.workspace }}/data-out
           INDEXER_BUDGET_MS: ${{ inputs.budget_ms || '540000' }}
+          # Optional repository secret: comma-separated RPC URLs tried in order (an RPC URL with an API key is a secret).
+          ARC_RPC_URLS: ${{ secrets.ARC_RPC_URLS }}
         run: node scripts/indexer/run.mjs
 
       - name: Publish snapshots

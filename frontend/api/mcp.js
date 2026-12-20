@@ -1,8 +1,8 @@
 // AgentBoard MCP server: public, read-only tools over the published Arc mainnet data (Streamable HTTP, POST /api/mcp).
 // Speaks the stateless 2026-07-28 revision and the earlier handshake-based revisions on the same endpoint. No sessions, no state.
-import { createPublicClient, http } from 'viem'
+import { createPublicClient } from 'viem'
 import { kernelAbi, routerAbi } from './_abi.js'
-import { KERNEL, RPC, ROUTER, chain } from './_pin-common.js'
+import { KERNEL, ROUTER, chain, studioTransport } from './_pin-common.js'
 import { callTool, TOOLS, ToolError } from './_mcp-tools.js'
 import { createMcp, originAllowed, rateLimited, resetRateLimits } from './_mcp-core.js'
 import { loadSnapshot } from './_studio.js'
@@ -45,7 +45,7 @@ export function makeLive(client, { cacheMs = 10_000, now = Date.now } = {}) {
     },
   }
 }
-export const live = makeLive(createPublicClient({ chain, transport: http(RPC, { timeout: 8000, retryCount: 1 }) }))
+export const live = makeLive(createPublicClient({ chain, transport: studioTransport() }))
 
 export default async function handler(req, res) {
   const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]))

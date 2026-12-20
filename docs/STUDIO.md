@@ -111,7 +111,9 @@ What this does not do: it cannot know what happens between preparing and mining,
 | --- | --- | --- |
 | `VITE_STUDIO_ENABLED` | Vercel | `true` shows Studio. Default off. |
 | `VITE_STUDIO_DATA_URL` | Vercel, optional | Base URL of the snapshots. Default: `raw.githubusercontent.com/Siriron/agentboard/data/snapshots`. |
-| `ARC_RPC_URLS` | Actions, optional | Comma-separated RPC URLs. Default: the public Arc mainnet endpoints. |
+| `ARC_RPC_URLS` | Actions secret, optional | Comma-separated RPC URLs for the indexer, tried in order. Unset or empty: the public Arc mainnet endpoints. Add it under Settings, Secrets and variables, Actions, as a repository secret (an RPC URL with an API key is a secret). |
+| `ARC_MAINNET_RPC` | Vercel, optional | Primary RPC for the app's server functions (already supported). Default: the public endpoint. |
+| `ARC_MAINNET_RPC_BACKUPS` | Vercel, optional | Comma-separated HTTPS RPC URLs the Studio servers (`/api/mcp`, `/api/mcp-tx`) try after the primary when it errors, for example on a rate limit. Unset: no change in behaviour. |
 | `INDEXER_FROM_BLOCK` | Actions, optional | First block on a fresh start. Default matches the app's V2 start block. |
 | `STUDIO_DATA_URL` | Vercel, optional | Where the MCP server and feed read snapshots. Default: the `data` branch. |
 | `MCP_ALLOWED_ORIGINS` | Vercel, optional | Extra browser origins allowed to call `/api/mcp` (comma-separated, or `*`). |

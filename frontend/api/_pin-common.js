@@ -1,4 +1,4 @@
-import { createPublicClient, http } from 'viem'
+import { createPublicClient, fallback, http } from 'viem'
 
 // Defaults are the deployed Arc mainnet V2 contracts, so no env is needed. Env overrides for other deployments.
 export const RPC = process.env.ARC_MAINNET_RPC || 'https://rpc.mainnet.arc.io'
@@ -10,6 +10,22 @@ export const PREFIX = 'v2'
 
 export const chain = { id: 5042, name: 'Arc', nativeCurrency: { name: 'USDC', symbol: 'USDC', decimals: 18 }, rpcUrls: { default: { http: [RPC] } } }
 export const client = () => createPublicClient({ chain, transport: http(RPC) })
+
+/**
+ * RPC endpoints for the Studio servers: ARC_MAINNET_RPC (or the public endpoint) first, then the optional
+ * comma-separated ARC_MAINNET_RPC_BACKUPS. HTTPS only, no duplicates. With no backups set this is exactly [RPC].
+ */
+export const studioRpcUrls = (env = process.env) => {
+  const first = env.ARC_MAINNET_RPC || 'https://rpc.mainnet.arc.io'
+  const backups = String(env.ARC_MAINNET_RPC_BACKUPS || '').split(',').map(x => x.trim())
+  return [...new Set([first, ...backups].filter(u => /^https:\/\/[^\s]+$/.test(u)))]
+}
+/** Tries each endpoint in order and moves to the next on an error such as a rate limit. */
+export const studioTransport = (env = process.env) => {
+  const urls = studioRpcUrls(env)
+  const make = u => http(u, { timeout: 8000, retryCount: 1 })
+  return urls.length > 1 ? fallback(urls.map(make), { rank: false, retryCount: 0 }) : make(urls[0])
+}
 
 /** The app calls these endpoints from its own origin, so only same-host requests are allowed. */
 export function sameOrigin(req) {
