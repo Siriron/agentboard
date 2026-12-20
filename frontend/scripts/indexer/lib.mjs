@@ -16,7 +16,7 @@ export const STATUS = { Open: 1, Funded: 2, Submitted: 3, Completed: 4, Rejected
 
 const ZERO = '0x0000000000000000000000000000000000000000'
 const META_PREFIX = 'data:application/json;base64,'
-const MAX = { bids: 2000, bidUri: 12_000, title: 120, category: 40, description: 400, link: 200, listings: 500, jobs: 1000, agents: 2000 }
+export const MAX = { bids: 2000, bidUri: 12_000, title: 120, category: 40, description: 400, link: 200, listings: 500, jobs: 1000, agents: 2000 }
 
 const lc = v => String(v).toLowerCase()
 const addr = v => { const a = lc(v ?? ZERO); return a === ZERO ? null : a }
@@ -282,13 +282,26 @@ export function buildAgents(s) {
 
 // ───────────────────────── snapshots ─────────────────────────
 
+/**
+ * Applies a size cap to a newest-first list without ever dropping an unfinished item.
+ * Deadlines, open bids and transaction preparation read these files, so a job or listing that
+ * can still change must stay published however old it is. Only settled history is cut.
+ */
+export function capKeepingActive(sorted, isActive, cap) {
+  let room = cap
+  const keep = new Set()
+  for (const x of sorted) if (isActive(x)) { keep.add(x); room -= 1 }
+  for (const x of sorted) { if (room <= 0) break; if (!keep.has(x)) { keep.add(x); room -= 1 } }
+  return sorted.filter(x => keep.has(x))
+}
+
 export function buildJobs(s) {
   const listingByJob = new Map()
   for (const l of Object.values(s.listings)) if (l.jobId) listingByJob.set(l.jobId, l)
-  return Object.values(s.jobs)
+  const sorted = Object.values(s.jobs)
     .filter(j => j.client)
     .sort((x, y) => (BigInt(y.id) > BigInt(x.id) ? 1 : -1))
-    .slice(0, MAX.jobs)
+  return capKeepingActive(sorted, j => j.status === STATUS.Open || j.status === STATUS.Funded || j.status === STATUS.Submitted, MAX.jobs)
     .map(j => {
       const r = s.router[j.id]
       return {
@@ -311,7 +324,7 @@ export function buildBids(s) {
     }
   }
   out.sort((x, y) => (y.placedT - x.placedT) || (BigInt(y.listingId) > BigInt(x.listingId) ? 1 : -1))
-  return out.slice(0, MAX.bids)
+  return capKeepingActive(out, b => s.listings[b.listingId]?.status === 1, MAX.bids)
 }
 
 export function buildEvents(s) {
@@ -319,9 +332,8 @@ export function buildEvents(s) {
 }
 
 export function buildListings(s) {
-  return Object.values(s.listings)
-    .sort((x, y) => (BigInt(y.id) > BigInt(x.id) ? 1 : -1))
-    .slice(0, MAX.listings)
+  const sorted = Object.values(s.listings).sort((x, y) => (BigInt(y.id) > BigInt(x.id) ? 1 : -1))
+  return capKeepingActive(sorted, l => l.status === 1, MAX.listings)
     .map(l => {
       const bids = Object.values(s.bids[l.id] ?? {}).filter(b => b.status === 1 || b.status === 3)
       const prices = bids.map(b => big(b.price))

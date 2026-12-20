@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEvents, buildAgents, buildBids, buildEvents, buildJobs, buildListings, buildOverview, buildSnapshots, decodeListingMeta, emptyState, evalConfigHash, normaliseConfig, score, tier, STATUS, FEED_LIMIT } from './lib.mjs'
+import { applyEvents, buildAgents, buildBids, buildEvents, buildJobs, buildListings, buildOverview, buildSnapshots, capKeepingActive, MAX, decodeListingMeta, emptyState, evalConfigHash, normaliseConfig, score, tier, STATUS, FEED_LIMIT } from './lib.mjs'
 
 const A = '0x00000000000000000000000000000000000000a1'
 const B = '0x00000000000000000000000000000000000000b2'
@@ -268,5 +268,30 @@ describe('verified terms, disputes, bids and the events feed', () => {
     applyEvents(s, many)
     expect(s.feed).toHaveLength(FEED_LIMIT)
     expect((s.feed as Array<{ block: number }>).at(-1)!.block).toBe(1000 + FEED_LIMIT + 19)
+  })
+})
+
+describe('retention caps never drop unfinished items', () => {
+  it('capKeepingActive keeps every active item and fills the rest newest first', () => {
+    const items = [5, 4, 3, 2, 1].map(id => ({ id, active: id === 1 || id === 2 }))
+    expect(capKeepingActive(items, (x: { active: boolean }) => x.active, 3).map((x: { id: number }) => x.id)).toEqual([5, 2, 1])
+    expect(capKeepingActive(items, (x: { active: boolean }) => x.active, 1).map((x: { id: number }) => x.id)).toEqual([2, 1])
+    expect(capKeepingActive(items, (x: { active: boolean }) => x.active, 99).map((x: { id: number }) => x.id)).toEqual([5, 4, 3, 2, 1])
+  })
+
+  it('keeps an old funded job and an old open listing with its bid past the caps', () => {
+    const s: any = state()
+    const total = MAX.jobs + 5
+    for (let i = 1; i <= total; i++) s.jobs[String(i)] = { id: String(i), client: '0xa', provider: '0xb', status: i === 1 ? STATUS.Funded : STATUS.Completed, budget: '1', createdT: i }
+    for (let i = 1; i <= MAX.listings + 5; i++) s.listings[String(i)] = { id: String(i), client: '0xa', status: i === 1 ? 1 : 3, createdT: i, meta: {} }
+    s.bids['1'] = { 0: { id: '0', provider: '0xb', price: '1', validUntil: 9, status: 1, placedT: 1 } }
+    const jobs = buildJobs(s) as Array<{ id: string }>
+    expect(jobs).toHaveLength(MAX.jobs)
+    expect(jobs.some(j => j.id === '1')).toBe(true)
+    expect(jobs[0].id).toBe(String(total))
+    const listings = buildListings(s) as Array<{ id: string }>
+    expect(listings).toHaveLength(MAX.listings)
+    expect(listings.some(l => l.id === '1')).toBe(true)
+    expect((buildBids(s) as Array<{ listingId: string }>).map(b => b.listingId)).toEqual(['1'])
   })
 })

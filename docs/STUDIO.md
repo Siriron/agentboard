@@ -22,9 +22,9 @@ Snapshot files live in `snapshots/` on the `data` branch. Amounts are USDC base 
 | --- | --- |
 | `meta.json` | Schema, last indexed block, chain head, `behind`, `lastError`, generation time |
 | `overview.json` | Totals, status counts, 30-day series |
-| `jobs.json` | Newest 1,000 jobs, with dispute times and verified review `windows` |
-| `listings.json` | Newest 500 listings with decoded title, category, bid counts |
-| `bids.json` | Open and accepted bids (newest 2,000) |
+| `jobs.json` | Every unfinished job (open, funded, submitted) plus the newest settled jobs, up to 1,000 in total (unfinished jobs are never cut), with dispute times and verified review `windows` |
+| `listings.json` | Every open listing plus the newest others, up to 500 in total, with decoded title, category, bid counts |
+| `bids.json` | Open and accepted bids: every bid on an open listing plus the newest others, up to 2,000 |
 | `agents.json` | Sellers with score and outcome breakdown (2,000) |
 | `events.json` | The latest 500 job, bid, listing and dispute events, with the wallets involved |
 
