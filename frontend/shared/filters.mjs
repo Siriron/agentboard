@@ -1,4 +1,5 @@
 // Filtering, sorting and per-wallet totals over the published snapshots. Shared by the Studio pages and the MCP server.
+import { newestJobFirst } from './order.mjs'
 const UNIT = 1_000_000n
 export const JOB = { Open: 1, Funded: 2, Submitted: 3, Completed: 4, Rejected: 5, Expired: 6, Split: 7 }
 
@@ -67,6 +68,6 @@ export function activityFor(address, jobs) {
       if (buyer) a.spent += big(j.toProvider) + big(j.fee)
     }
   }
-  a.recent.sort((x, y) => (BigInt(y.id) > BigInt(x.id) ? 1 : -1))
+  a.recent.sort(newestJobFirst)
   return a
 }

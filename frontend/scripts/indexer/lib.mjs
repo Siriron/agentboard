@@ -8,6 +8,7 @@
 // Amounts are USDC base units (6 decimals) and are stored and published as decimal strings.
 
 import { evalConfigHash, normaliseConfig } from '../../shared/terms.mjs'
+import { newestJobFirst } from '../../shared/order.mjs'
 
 export const SCHEMA_VERSION = 1 // shape of the published snapshot files
 export const STATE_VERSION = 3 // shape of the indexer's own state; bumping it rebuilds from the start block
@@ -300,7 +301,7 @@ export function buildJobs(s) {
   for (const l of Object.values(s.listings)) if (l.jobId) listingByJob.set(l.jobId, l)
   const sorted = Object.values(s.jobs)
     .filter(j => j.client)
-    .sort((x, y) => (BigInt(y.id) > BigInt(x.id) ? 1 : -1))
+    .sort(newestJobFirst)
   return capKeepingActive(sorted, j => j.status === STATUS.Open || j.status === STATUS.Funded || j.status === STATUS.Submitted, MAX.jobs)
     .map(j => {
       const r = s.router[j.id]

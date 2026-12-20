@@ -295,3 +295,19 @@ describe('retention caps never drop unfinished items', () => {
     expect((buildBids(s) as Array<{ listingId: string }>).map(b => b.listingId)).toEqual(['1'])
   })
 })
+
+describe('newest-first order uses creation time, not the hash id', () => {
+  it('cuts the oldest settled jobs, not arbitrary ones', () => {
+    const s: any = state()
+    const total = MAX.jobs + 3
+    for (let i = 1; i <= total; i++) {
+      // ids run opposite to creation order, as hashes do
+      const id = String(10n ** 70n * BigInt(total - i + 1))
+      s.jobs[id] = { id, number: String(i), client: '0xa', provider: '0xb', status: STATUS.Completed, budget: '1', createdT: i }
+    }
+    const jobs = buildJobs(s) as Array<{ number: string }>
+    expect(jobs).toHaveLength(MAX.jobs)
+    expect(jobs[0].number).toBe(String(total))
+    expect(jobs.at(-1)!.number).toBe('4')
+  })
+})
