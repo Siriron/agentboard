@@ -108,3 +108,16 @@ Frontend reads updated state directly via RPC (readContract)
         ↓
 UI updates with new state
 ```
+
+## Verified Arc facts (Studio)
+
+Each fact lists the official page it came from and the date it was checked. Re-check before relying on it for a new build; official pages outrank this table.
+
+| Fact | Source | Verified |
+| --- | --- | --- |
+| Arc mainnet ERC-8004 IdentityRegistry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` | https://docs.arc.io/arc/references/contract-addresses (ERC-8004, Mainnet tab) | 2026-12-20 |
+| Arc mainnet ERC-8004 ReputationRegistry `0x8004BAa17C55a88189AE136b182e5fdA19dE9b63` | same page | 2026-12-20 |
+| Arc mainnet ERC-8004 ValidationRegistry `0x8004Cc8439f36fd5F9F049D9fF86523Df6dAAB58` | same page | 2026-12-20 |
+| Arc mainnet USDC ERC-20 interface `0x3600000000000000000000000000000000000000`, 6 decimals (native balance uses 18) | same page | 2026-12-20 |
+
+These were read from the documentation only. They have not been confirmed against the live chain from this repository's tooling.
