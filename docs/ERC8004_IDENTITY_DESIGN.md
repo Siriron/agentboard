@@ -15,10 +15,10 @@ On a seller's Studio page and in the MCP `get_agent` tool, show whether the sell
 - Writes exist (`register`, `setAgentURI`, ...). This feature uses none of them.
 - Third-party explorer (erc-8004.quicknode.com) shows token #0 minted on Arc mainnet on 2026-09-16 12:19 UTC. This is a secondary source.
 
-## Unknown (must be confirmed before building)
+## Found (2026-12-21) and still unknown
 
-1. The registry's deployment block on Arc mainnet. Not found in the Arc docs from here. The indexer default `INDEXER_FROM_BLOCK` is 27,766,000; whether that is at or before the first mint is UNVERIFIED.
-2. Whether the public RPC accepts `eth_getLogs` with an indexed-owner topic over ranges larger than 30,000 blocks. UNVERIFIED (the sandbox cannot reach the RPC).
+1. Registry first activity: the Quicknode ERC-8004 explorer page for Arc mainnet agent #0 (`erc-8004.quicknode.com/agents/arc-mainnet/0`) lists "Registration Block 21,156,191" and created tx `0x1d9f5711...2844`, 2026-09-16 12:19:45 UTC. Token #0 is the registry's first mint, so no `Registered` event can precede it. SECONDARY SOURCE: not yet confirmed on `explorer.arc.io` (its block page for 21,156,191 is the check). **Consequence: the indexer default `INDEXER_FROM_BLOCK` (27,766,000) is later than this block, so a registry scan cannot reuse that default; it needs its own start block of 21,156,191.** Scan size to the current head (about 37.5M) is roughly 16.3M blocks, about 545 requests at 30,000 blocks each, a one-time catch-up.
+2. Whether the public RPC accepts `eth_getLogs` with an indexed-owner topic over ranges larger than 30,000 blocks. UNVERIFIED (the sandbox cannot reach the RPC). Option B below does not depend on it.
 
 ## Options
 
@@ -46,4 +46,4 @@ C. Use an explorer API. Not verified to exist for Arc; not free-checked. Rejecte
 
 ## Next step
 
-Find the registry's deployment block (Arc explorer page for the registry creation transaction, or the first-mint transaction `0x1d9f5711...2844` listed by the third-party explorer, confirmed on `explorer.arc.io`). Needs a browser; the sandbox cannot reach it.
+Confirm block 21,156,191 on `explorer.arc.io` (owner, in a browser; the sandbox cannot reach it), then build option B with its own start block `IDENTITY_FROM_BLOCK=21156191`.
