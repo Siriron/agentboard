@@ -21,7 +21,15 @@ function show(out) {
   $('raw').textContent = out.body ? JSON.stringify(out.body, null, 2) : out.text
   if (!out.body) { status.textContent = `HTTP ${out.http}: not JSON`; status.className = 'bad'; return }
   if (out.body.error) { status.textContent = `HTTP ${out.http}: ${out.body.error.message}`; status.className = 'bad'; return }
+  const tools = out.body.result?.tools
+  if (Array.isArray(tools)) { status.textContent = `${tools.length} tools`; status.className = 'ok'; for (const t of tools) add(t.name); return }
   const r = out.body.result?.structuredContent
+  if (r && Array.isArray(r.actions) && Array.isArray(r.contracts)) {
+    status.textContent = `${r.actions.length} actions, ${r.contracts.length} contracts, cap ${r.maxUsdcPerTransaction} USDC`; status.className = 'ok'
+    for (const c of r.contracts) add(`${c.name}: ${c.address}`)
+    for (const x of r.actions) add(`${x.tool}${x.movesFunds ? ' (moves funds)' : ''}`)
+    return
+  }
   if (!r) {
     if (out.body.result?.isError) { status.textContent = 'The server rejected the input'; status.className = 'bad'; add(out.body.result.content?.[0]?.text ?? ''); return }
     status.textContent = `HTTP ${out.http}: ok`; status.className = 'ok'; return

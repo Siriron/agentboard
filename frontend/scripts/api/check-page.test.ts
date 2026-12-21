@@ -26,6 +26,10 @@ describe('MCP check page', () => {
     execFileSync('node', ['--check', 'public/mcp-check.js'])
     for (const id of new Set([...js.matchAll(/\$\('([a-z]+)'\)/g)].map(m => m[1]))) expect(html, id).toMatch(new RegExp(`id="${id}"`))
   })
+  it('turns the tool list and prepare_info into readable lines', () => {
+    expect(js).toMatch(/\$\{tools\.length\} tools/)
+    expect(js).toMatch(/\$\{r\.actions\.length\} actions/)
+  })
   it('sends a request the real server answers in the shape the page reads', async () => {
     resetRateLimits()
     const deps = { client: {} as never, now: () => 1_800_000_000, capBase: 100_000_000n, terms: async () => null, bidTerms: async () => null }
