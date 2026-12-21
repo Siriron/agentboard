@@ -85,8 +85,10 @@ Server limits and rules: requests over 32 KB are refused, batches are not suppor
 | `prepare_withdraw_bid`, `prepare_cancel_listing` | bidder, listing owner | No funds move |
 | `prepare_create_listing` | anyone (becomes the buyer) | Publishes a listing. Title, category and acceptance criteria become public and permanent. No funds move |
 | `prepare_place_bid` | anyone but the buyer (becomes the seller) | Offers a price and commits to evaluation terms. No funds move |
+| `prepare_hire` | the listing's buyer | Hiring is five signed transactions: allow USDC (exactly the price, to the escrow contract), create the job, lock the bid's evaluation terms, set the price, fund escrow. Each call returns the next step not yet done, read from the chain. Sign it, wait until it is mined, call again with the same inputs. Funds move only in step 5. Refuses unless the bid's terms hash to the bid's onchain hash |
+| `prepare_cancel_open_job` | buyer | Closes a job that was never funded (a hire that stopped part way). Nothing is escrowed, so no funds move |
 
-Hiring (the five-step fund flow) is not included. Listing and bid calls encode their metadata and terms hash exactly as the app does; tests compare the output against the app's own encoders. A bid's terms are checked against the router's limits before anything is prepared, and the summary names who decides a dispute (including the arbitrator's address).
+Listing and bid calls encode their metadata and terms hash exactly as the app does; tests compare the output against the app's own encoders. A bid's terms are checked against the router's limits before anything is prepared, and the summary names who decides a dispute (including the arbitrator's address).
 
 What each call does before returning a transaction:
 

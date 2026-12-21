@@ -7,7 +7,7 @@
 //    address). If the contract would revert, no transaction is returned, only the reason.
 //  - The human summary is generated from contract data and the decoded call. Nothing written by users (titles, descriptions) is returned.
 //  - Actions that move funds are refused above a configurable cap.
-import { BaseError, ContractFunctionRevertedError, decodeFunctionData, encodeFunctionData, keccak256, parseAbi } from 'viem'
+import { BaseError, ContractFunctionRevertedError, decodeFunctionData, encodeAbiParameters, encodeFunctionData, keccak256, parseAbi } from 'viem'
 import { kernelAbi as kernelReadAbi } from './_abi.js'
 import { KERNEL, ROUTER } from './_pin-common.js'
 import { isAddress, isDecimalId, usdc } from './_studio.js'
@@ -25,6 +25,11 @@ const kernelAbi = parseAbi([
   'function claimRefund(uint256 jobId)',
   'function extendDeadline(uint256 jobId, uint64 newExpiredAt)',
   'function submit(uint256 jobId, bytes32 deliverable, bytes optParams)',
+  'function createJob(address provider, address evaluator, uint256 expiredAt, string description, address hook) returns (uint256 jobId)',
+  'function setBudget(uint256 jobId, uint256 amount, bytes optParams)',
+  'function fund(uint256 jobId, uint256 expectedBudget, bytes optParams)',
+  'function reject(uint256 jobId, bytes32 reason, bytes optParams)',
+  'error BadBudget()', 'error BudgetMismatch()', 'error ProviderNotSet()', 'error NotEvaluator()', 'error SafeERC20FailedOperation(address token)',
   'error AlreadyExpired()', 'error BadExpiry()', 'error BadStatus(uint8)', 'error EmptyDeliverable()', 'error EnforcedPause()', 'error NotClient()',
   'error NotExpired()', 'error NotProvider()', 'error NothingToClaim()', 'error HookNotAllowed()', 'error InvalidParty()', 'error NotClientOrProvider()',
 ])
@@ -32,6 +37,8 @@ const routerAbi = parseAbi([
   'function approve(uint256 jobId)', 'function acceptRejection(uint256 jobId)', 'function autoRelease(uint256 jobId)',
   'function contest(uint256 jobId, bytes32 evidenceHash)', 'function finalizeTimeout(uint256 jobId)', 'function finalizeUncontested(uint256 jobId)',
   'function reject(uint256 jobId, bytes32 reasonHash, bytes32 evidenceHash)',
+  'function configure(uint256 jobId, (uint8 mode, uint32 reviewWindow, uint32 responseWindow, uint32 decisionWindow, uint16 timeoutProviderBps, address[] validators) c)',
+  'error BadConfig()',
   'error AlreadyContested()', 'error BadKernelStatus(uint8)', 'error BadState(uint8)', 'error NotClient()', 'error NotContested()', 'error NotProvider()',
   'error NotThisEvaluator()', 'error WindowClosed()', 'error WindowOpen()', 'error ConflictOfInterest()',
 ])
@@ -43,10 +50,16 @@ const boardAbi = parseAbi([
 ])
 // Read-only calls used to prepare listings and bids. Checked against the app's ABI in the tests.
 export const READS = {
-  kernel: parseAbi(['function minBudget() view returns (uint128)', 'function maxBudget() view returns (uint128)', 'function paused() view returns (bool)']),
-  router: parseAbi(['function arbitrator() view returns (address)']),
-  board: parseAbi(['function listings(uint256) view returns (address client, address invitee, uint128 maxBudget, uint64 biddingEnds, uint8 status, bytes32 specHash, uint32 bidCount, uint256 jobId)']),
+  kernel: parseAbi(['function minBudget() view returns (uint128)', 'function maxBudget() view returns (uint128)', 'function paused() view returns (bool)',
+    'function usdc() view returns (address)', 'function clientNonce(address) view returns (uint64)', 'function predictJobId(address client) view returns (uint256)', 'function feeBps() view returns (uint16)']),
+  router: parseAbi(['function arbitrator() view returns (address)', 'function configHash(uint256 jobId) view returns (bytes32)']),
+  board: parseAbi(['function listings(uint256) view returns (address client, address invitee, uint128 maxBudget, uint64 biddingEnds, uint8 status, bytes32 specHash, uint32 bidCount, uint256 jobId)',
+    'function bids(uint256, uint256) view returns (address provider, uint128 price, uint64 validUntil, uint8 status, bytes32 evalConfigHash)']),
+  usdc: parseAbi(['function allowance(address owner, address spender) view returns (uint256)', 'function balanceOf(address account) view returns (uint256)']),
 }
+/** Arc's USDC ERC-20 interface (6 decimals). Verified on https://docs.arc.io/arc/references/contract-addresses, 2026-12-20. */
+export const ARC_USDC = '0x3600000000000000000000000000000000000000'
+const usdcWriteAbi = parseAbi(['function approve(address spender, uint256 amount) returns (bool)'])
 export const CONTRACTS = {
   kernel: { address: KERNEL, abi: kernelAbi, name: 'AgentKernel' },
   router: { address: ROUTER, abi: routerAbi, name: 'EvaluatorRouter' },
@@ -76,6 +89,7 @@ export const ACTIONS = {
   prepare_submit_work: { contract: 'kernel', fn: 'submit', who: 'seller', money: null, title: 'Submit the work for review', when: 'the seller delivers', needsJob: true },
   prepare_dispute: { contract: 'router', fn: 'reject', who: 'buyer', money: null, title: 'Reject the delivery and open a dispute', when: 'the buyer disputes the work in the review window', needsJob: true },
   prepare_contest_dispute: { contract: 'router', fn: 'contest', who: 'seller', money: null, title: 'Contest the dispute', when: 'the seller disagrees with the rejection', needsJob: true },
+  prepare_cancel_open_job: { contract: 'kernel', fn: 'reject', who: 'buyer', money: null, title: 'Cancel an unfunded job', when: 'a hire was started but not funded and the buyer wants to close the job', needsJob: true },
   prepare_withdraw_bid: { contract: 'board', fn: 'withdrawBid', who: 'seller', money: null, title: 'Withdraw a bid', when: 'the seller no longer wants to be hired', needsJob: false },
   prepare_cancel_listing: { contract: 'board', fn: 'cancelListing', who: 'buyer', money: null, title: 'Cancel a listing', when: 'the buyer no longer wants bids', needsJob: false },
   prepare_create_listing: { contract: 'board', fn: 'createListing', who: 'anyone', money: null, title: 'Publish a job listing', when: 'a buyer wants offers from sellers', needsJob: false, build: buildListing },
@@ -101,6 +115,13 @@ export const TX_TOOLS = [
   tool('prepare_submit_work', 'Prepare: submit work', 'Seller only, while the job is funded and not expired. The deliverable is identified by its 32-byte hash. No funds move.', { ...jobOnly, deliverable_hash: { ...hash32, description: 'keccak256 hash of the deliverable. Must not be all zeros.' } }, ['job_id', 'deliverable_hash']),
   tool('prepare_dispute', 'Prepare: reject the delivery', 'Buyer only, inside the review window. Opens a dispute. No funds move yet.', { ...jobOnly, reason_hash: { ...hash32, description: 'Hash of the written reason.' }, evidence_hash: { ...hash32, description: 'Hash of the evidence bundle. Optional.' } }, ['job_id', 'reason_hash']),
   tool('prepare_contest_dispute', 'Prepare: contest a dispute', 'Seller only, inside the response window. No funds move yet.', { ...jobOnly, evidence_hash: { ...hash32, description: 'Hash of the seller\'s evidence. Optional.' } }, ['job_id']),
+  tool('prepare_cancel_open_job', 'Prepare: cancel an unfunded job', 'Buyer only, for a job that was created but never funded (for example a hire that stopped part way). Nothing is escrowed, so no funds move.', jobOnly, ['job_id']),
+  tool('prepare_hire', 'Prepare: hire a seller from a bid', 'Buyer only. Hiring takes five signed transactions (allow USDC, create the job, lock the agreed evaluation terms, set the price, fund escrow). This returns the next one that is not yet done, based on the chain. Sign it, wait until it is mined, then call this tool again with the same inputs. Funds move only in the last step, and only the exact agreed price.', {
+    listing_id: { type: 'string', pattern: '^\\d{1,20}$' },
+    bid_id: { type: 'string', pattern: '^\\d{1,20}$' },
+    deadline_days: { type: 'integer', minimum: 1, maximum: 365, default: 14, description: 'Days from now until the job expires. Used when the job is created.' },
+    terms: { type: 'object', description: 'Optional. The evaluation terms the bid declared (mode, reviewWindow, responseWindow, decisionWindow in seconds, timeoutProviderBps, validators). Used only if they hash to the bid\'s onchain terms hash.', additionalProperties: false, properties: { mode: { type: 'integer', minimum: 0, maximum: 2 }, reviewWindow: { type: 'integer' }, responseWindow: { type: 'integer' }, decisionWindow: { type: 'integer' }, timeoutProviderBps: { type: 'integer', minimum: 0, maximum: 10000 }, validators: { type: 'array', maxItems: 5, items: { type: 'string', pattern: '^0x[0-9a-fA-F]{40}$' } } } },
+  }, ['listing_id', 'bid_id']),
   tool('prepare_withdraw_bid', 'Prepare: withdraw a bid', 'The bidder only. No funds move.', { listing_id: { type: 'string', pattern: '^\\d{1,20}$' }, bid_id: { type: 'string', pattern: '^\\d{1,20}$' } }, ['listing_id', 'bid_id']),
   tool('prepare_cancel_listing', 'Prepare: cancel a listing', 'The buyer who created it, while it is open. No funds move.', { listing_id: { type: 'string', pattern: '^\\d{1,20}$' } }, ['listing_id']),
   tool('prepare_create_listing', 'Prepare: publish a listing', 'Publishes a job listing so sellers can bid. The title, category and acceptance criteria become public and permanent. No funds move. The caller becomes the buyer.', {
@@ -155,6 +176,12 @@ const REASONS = {
   ZeroAddress: 'An address was empty.',
   TermsMismatch: 'The evaluation terms do not match.',
   NotKernel: 'This call is not allowed from this address.',
+  BadBudget: 'The price is outside the platform\'s current limits.',
+  BudgetMismatch: 'The job\'s price does not match the agreed price.',
+  ProviderNotSet: 'The job has no seller set.',
+  NotEvaluator: 'Only the job\'s reviewer can do this.',
+  BadConfig: 'The evaluation terms are not valid for this job.',
+  SafeERC20FailedOperation: 'The USDC transfer failed. Check that the wallet holds enough USDC and that the allowance covers the price.',
 }
 export function explain(name, args = [], action = '') {
   if (name === 'BadListing' && action === 'prepare_create_listing') return 'The listing is not valid: the budget must be above zero, bidding must end in the future, and you cannot invite yourself.'
@@ -191,6 +218,7 @@ function buildArgs(name, a, job) {
       return [job.id, BigInt(job.expiredAt) + BigInt(days) * 86400n]
     }
     case 'prepare_submit_work': return [job.id, h32(a.deliverable_hash, 'deliverable_hash'), '0x']
+    case 'prepare_cancel_open_job': return [job.id, ZERO32, '0x']
     case 'prepare_dispute': return [job.id, h32(a.reason_hash, 'reason_hash'), h32(a.evidence_hash, 'evidence_hash', { required: false, nonZero: false })]
     case 'prepare_contest_dispute': return [job.id, h32(a.evidence_hash, 'evidence_hash', { required: false, nonZero: false })]
     case 'prepare_withdraw_bid': return [id256(a.listing_id, 'listing_id', 20), id256(a.bid_id, 'bid_id', 20)]
@@ -332,6 +360,7 @@ function effects(action, job, terms) {
  */
 export async function prepareTx(name, args, deps) {
   if (name === 'prepare_info') return info(deps)
+  if (name === 'prepare_hire') return prepareHire(args && typeof args === 'object' && !Array.isArray(args) ? args : {}, deps)
   const action = ACTIONS[name]
   if (!action) throw new ToolError(`Unknown tool: ${name}`)
   const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {}
@@ -348,6 +377,7 @@ export async function prepareTx(name, args, deps) {
     if (Number(raw.status) === 0) return refuse('JOB_NOT_FOUND', `Job ${a.job_id} does not exist.`)
     job = { id: jobId, client: lc(raw.client), provider: /^0x0+$/.test(raw.provider) ? null : lc(raw.provider), status: Number(raw.status), budget: String(raw.budget), feeBps: Number(raw.feeBps), expiredAt: Number(raw.expiredAt), number: String(raw.number) }
     jobView = { jobId: a.job_id, jobNumber: job.number, status: STATUS[job.status] ?? 'unknown', buyer: job.client, seller: job.provider, budgetUsdc: usdc(job.budget), expiresAt: new Date(job.expiredAt * 1000).toISOString() }
+    if (name === 'prepare_cancel_open_job' && job.status !== 1) return refuse('JOB_NOT_OPEN', `This job is ${STATUS[job.status] ?? 'in another state'}. Only a job that was never funded can be cancelled this way.`, { job: jobView })
     if (action.who === 'buyer' && !same(from, job.client)) return refuse('WRONG_ROLE', 'Only the buyer of this job can do this, and the address given is not the buyer.', { job: jobView })
     if (action.who === 'seller' && !same(from, job.provider)) return refuse('WRONG_ROLE', 'Only the seller of this job can do this, and the address given is not the seller.', { job: jobView })
     if (action.money && BigInt(job.budget) > deps.capBase) return refuse('ABOVE_LIMIT', `This action moves ${usdc(job.budget)} USDC, above this server's limit of ${usdc(deps.capBase)} USDC per prepared transaction. Use the app, or ask the operator to raise the limit.`, { job: jobView })
@@ -390,13 +420,139 @@ export async function prepareTx(name, args, deps) {
   }
 }
 
+const HIRE_STEPS = ['approve', 'create', 'configure', 'budget', 'fund']
+export const jobIdFor = (client, nonce) => BigInt(keccak256(encodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'address' }, { type: 'uint64' }], [BigInt(CHAIN_ID), KERNEL, client, BigInt(nonce)])))
+const isZero = v => /^0x0*$/.test(String(v))
+const BID_MIN_LEFT = 30 * 60
+
+/**
+ * Hiring is five calls. This returns the next one the chain shows as not done, one per call, each simulated against real state.
+ * deps also needs: bidTerms(listingId, bidId) -> declared terms or null (from the published snapshot).
+ */
+export async function prepareHire(a, deps) {
+  const from = lc(addr(a.from, 'from'))
+  const listingId = id256(a.listing_id, 'listing_id', 20)
+  const bidId = id256(a.bid_id, 'bid_id', 20)
+  const deadlineDays = intIn(a.deadline_days, 'deadline_days', 14, 1, 365)
+  const refuse = (code, reason, extra = {}) => ({ ok: false, code, reason, transaction: null, ...extra })
+  const rd = (address, abi, functionName, args = []) => deps.client.readContract({ address, abi, functionName, args })
+  const now = deps.now()
+
+  let usdcOf, min, max, paused, arbitrator, feeBps, nonce, allowance, balance, l, b
+  try {
+    ;[usdcOf, min, max, paused, arbitrator, feeBps, nonce, allowance, balance, l, b] = await Promise.all([
+      rd(KERNEL, READS.kernel, 'usdc'), rd(KERNEL, READS.kernel, 'minBudget'), rd(KERNEL, READS.kernel, 'maxBudget'), rd(KERNEL, READS.kernel, 'paused'),
+      rd(ROUTER, READS.router, 'arbitrator'), rd(KERNEL, READS.kernel, 'feeBps'), rd(KERNEL, READS.kernel, 'clientNonce', [from]),
+      rd(ARC_USDC, READS.usdc, 'allowance', [from, KERNEL]), rd(ARC_USDC, READS.usdc, 'balanceOf', [from]),
+      rd(BOARD, READS.board, 'listings', [listingId]), rd(BOARD, READS.board, 'bids', [listingId, bidId]),
+    ])
+  } catch { return refuse('CHAIN_UNAVAILABLE', 'The chain could not be read, so nothing was prepared. Try again shortly.') }
+
+  if (!same(usdcOf, ARC_USDC)) return refuse('USDC_MISMATCH', 'The escrow contract does not use the expected USDC token, so nothing was prepared.')
+  const [client, , , , lStatus, , , lJobId] = l
+  if (isZero(client)) return refuse('LISTING_NOT_FOUND', `Listing ${a.listing_id} does not exist.`)
+  if (!same(client, from)) return refuse('WRONG_ROLE', 'Only the buyer who created this listing can hire from it, and the address given is not that buyer.')
+  const [provider, price, validUntil, bStatus, bidHash] = b
+  if (isZero(provider)) return refuse('BID_NOT_FOUND', `Bid ${a.bid_id} does not exist on listing ${a.listing_id}.`)
+  const hire = { listingId: a.listing_id, bidId: a.bid_id, seller: lc(provider), priceUsdc: usdc(price) }
+
+  if (Number(lStatus) === 2 && Number(bStatus) === 3) return { ok: true, done: true, network: { name: 'Arc mainnet', chainId: CHAIN_ID }, transaction: null, hire: { ...hire, jobId: String(lJobId) }, summary: { title: 'Hire complete', because: 'This bid was accepted and the job is funded.', effects: [`${usdc(price)} USDC is in escrow for job ${lJobId}.`], fundsMove: false, final: false }, instructions: 'Nothing more to sign. Use the job id to follow the job.' }
+  if (Number(lStatus) !== 1) return refuse('LISTING_NOT_OPEN', 'This listing is no longer open, so it cannot be hired from.', { hire })
+  if (Number(bStatus) !== 1) return refuse('BID_NOT_ACTIVE', 'This bid was withdrawn or already accepted.', { hire })
+  if (BigInt(validUntil) < BigInt(now + BID_MIN_LEFT)) return refuse('BID_EXPIRING', `This bid is valid only until ${when(validUntil)}, which leaves too little time to finish a five-step hire. Ask the seller for a new bid.`, { hire })
+  if (paused) return refuse('PAUSED', 'The protocol is paused.', { hire })
+  if (price < min || price > max) return refuse('PRICE_OUT_OF_LIMITS', `The price ${usdc(price)} USDC is outside the platform limits of ${usdc(min)} to ${usdc(max)} USDC.`, { hire })
+  if (price > deps.capBase) return refuse('ABOVE_LIMIT', `This hire escrows ${usdc(price)} USDC, above this server's limit of ${usdc(deps.capBase)} USDC per prepared transaction. Use the app, or ask the operator to raise the limit.`, { hire })
+  if (balance < price) return refuse('INSUFFICIENT_USDC', `The wallet holds ${usdc(balance)} USDC, less than the price of ${usdc(price)} USDC.`, { hire })
+
+  // The bid's evaluation terms are only trusted if they hash to what the bid committed to onchain.
+  let declared = a.terms !== undefined ? a.terms : null
+  if (declared === null) { try { declared = await deps.bidTerms?.(a.listing_id, a.bid_id) ?? null } catch { declared = null } }
+  const cfg = normaliseConfig(declared)
+  if (!cfg) return refuse('TERMS_UNVERIFIED', 'The terms this bid declared are not available. Pass them in the terms input; they are used only if they match the bid\'s onchain hash.', { hire })
+  if (lc(evalConfigHash(cfg, arbitrator)) !== lc(bidHash)) return refuse('TERMS_UNVERIFIED', 'These terms do not match the hash the bid committed to onchain (the platform arbitrator may also have changed since the bid). Do not hire this bid.', { hire })
+  const problem = checkTerms(cfg, { client: from, provider: lc(provider) })
+  if (problem) return refuse('TERMS_UNVERIFIED', problem, { hire })
+
+  // An unfinished hire is resumed only if it is the buyer's latest job and matches this bid.
+  let jobId = null, existing = null
+  if (nonce > 0n) {
+    const prev = jobIdFor(from, nonce - 1n)
+    try {
+      const raw = await rd(KERNEL, kernelReadAbi, 'getJob', [prev])
+      if (Number(raw.status) === 1 && same(raw.client, from) && same(raw.provider, provider) && same(raw.evaluator, ROUTER) && same(raw.hook, BOARD)) { jobId = prev; existing = raw }
+    } catch { return refuse('CHAIN_UNAVAILABLE', 'The chain could not be read, so nothing was prepared. Try again shortly.') }
+  }
+  if (existing && BigInt(existing.expiredAt) < BigInt(now + 3600 + 600)) return refuse('JOB_EXPIRING', `The unfinished job ${jobId} expires too soon to be funded. Cancel it with prepare_cancel_open_job, then start again.`, { hire })
+
+  let step, to, abi, fn, callArgs, lines
+  const moves = { fund: false }
+  if (allowance < price) {
+    step = 'approve'; to = ARC_USDC; abi = usdcWriteAbi; fn = 'approve'; callArgs = [KERNEL, price]
+    lines = [`No funds move. This lets the AgentBoard escrow contract take exactly ${usdc(price)} USDC from your wallet at the last step, and nothing more.`, 'The allowance stays until the final step uses it. To remove it, approve 0 USDC for the same contract.']
+  } else if (!existing) {
+    step = 'create'; to = KERNEL; abi = kernelAbi; fn = 'createJob'
+    callArgs = [provider, ROUTER, BigInt(now + deadlineDays * 86400), `AgentBoard listing #${listingId}`, BOARD]
+    lines = ['No funds move.', `Creates a job for this seller. It expires in ${days(deadlineDays)}, and you can extend it later.`, 'A new job number is assigned when this is mined.']
+  } else {
+    let stored
+    try { stored = await rd(ROUTER, READS.router, 'configHash', [jobId]) } catch { return refuse('CHAIN_UNAVAILABLE', 'The chain could not be read, so nothing was prepared. Try again shortly.') }
+    if (isZero(stored)) {
+      step = 'configure'; to = ROUTER; abi = routerAbi; fn = 'configure'
+      callArgs = [jobId, { mode: cfg.mode, reviewWindow: cfg.reviewWindow, responseWindow: cfg.responseWindow, decisionWindow: cfg.decisionWindow, timeoutProviderBps: cfg.timeoutProviderBps, validators: cfg.validators }]
+      lines = ['No funds move.', `Locks in the evaluation terms the seller agreed to: ${days(cfg.reviewWindow / 86400)} to review a delivery, ${days(cfg.responseWindow / 86400)} to answer a dispute, ${days(cfg.decisionWindow / 86400)} for a contested dispute.`, `If nobody decides in time, the seller receives ${cfg.timeoutProviderBps / 100}% and you the rest. These terms cannot be changed afterwards.`]
+    } else if (lc(stored) !== lc(bidHash)) {
+      return refuse('JOB_TERMS_MISMATCH', `The unfinished job ${jobId} was set up with different evaluation terms than this bid. Cancel it with prepare_cancel_open_job, then start again.`, { hire })
+    } else if (BigInt(existing.budget) !== BigInt(price)) {
+      step = 'budget'; to = KERNEL; abi = kernelAbi; fn = 'setBudget'; callArgs = [jobId, price, '0x']
+      lines = ['No funds move.', `Sets the job price to the agreed ${usdc(price)} USDC.`]
+    } else {
+      step = 'fund'; to = KERNEL; abi = kernelAbi; fn = 'fund'; moves.fund = true
+      callArgs = [jobId, price, encodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }], [listingId, bidId])]
+      const fee = (price * BigInt(feeBps)) / 10_000n
+      lines = [`Moves ${usdc(price)} USDC from your wallet into escrow. This is final until the job is settled.`, `If you approve the delivery, the seller receives ${usdc(price - fee)} USDC and the protocol fee is ${usdc(fee)} USDC (${feeBps / 100}%). If the job is rejected or expires, you are refunded in full.`, 'The seller\'s bid is checked again by the contract at this step: the price, seller and terms must still match.']
+    }
+  }
+
+  const contract = step === 'approve' ? { name: 'USDC', address: ARC_USDC } : step === 'configure' ? CONTRACTS.router : CONTRACTS.kernel
+  const data = encodeFunctionData({ abi, functionName: fn, args: callArgs })
+  const back = decodeFunctionData({ abi, data })
+  if (back.functionName !== fn || JSON.stringify(plain(back.args)).toLowerCase() !== JSON.stringify(plain(callArgs)).toLowerCase()) throw new Error('prepared call did not decode back to its inputs')
+
+  const n = HIRE_STEPS.indexOf(step)
+  const stepInfo = { step: n + 1, of: HIRE_STEPS.length, name: step, alreadyDone: HIRE_STEPS.slice(0, n), remainingAfterThis: HIRE_STEPS.slice(n + 1) }
+  const where = { ...hire, ...(jobId !== null && existing ? { jobId: String(jobId) } : {}), continuing: !!existing }
+  try {
+    await deps.client.simulateContract({ account: from, address: to, abi, functionName: fn, args: callArgs })
+  } catch (err) {
+    const revert = err instanceof BaseError ? err.walk(e => e instanceof ContractFunctionRevertedError) : null
+    if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) return refuse('WOULD_REVERT', explain(revert.data.errorName, revert.data.args, 'prepare_hire'), { contractError: revert.data.errorName, hire: where, ...stepInfo })
+    return refuse('CHAIN_UNAVAILABLE', 'The call could not be simulated against the chain, so nothing was prepared. Try again shortly.', { hire: where, ...stepInfo })
+  }
+  const titles = { approve: 'Allow USDC for this hire', create: 'Create the job', configure: 'Lock in the agreed evaluation terms', budget: 'Set the agreed price', fund: 'Fund escrow' }
+  return {
+    ok: true,
+    network: { name: 'Arc mainnet', chainId: CHAIN_ID },
+    transaction: { from, to, data, value: '0x0', chainId: CHAIN_ID },
+    contract: { name: contract.name, address: to, function: `${fn}(${abi.find(x => x.name === fn).inputs.map(i => i.type === 'tuple' ? `(${i.components.map(c => c.type).join(',')})` : i.type).join(',')})` },
+    summary: { title: `Step ${n + 1} of ${HIRE_STEPS.length}: ${titles[step]}`, because: 'the buyer is hiring the seller whose bid was chosen', effects: lines, fundsMove: moves.fund, final: moves.fund },
+    hire: where,
+    ...stepInfo,
+    checks: [{ name: 'caller is the buyer who created the listing', ok: true }, { name: 'bid is active and its evaluation terms match its onchain hash', ok: true }, { name: 'simulated against the chain from the caller\'s address', ok: true }, { name: 'calldata decodes back to the requested inputs', ok: true }, { name: `price is within this server's limit of ${usdc(deps.capBase)} USDC`, ok: true }],
+    calldataHash: keccak256(data),
+    instructions: step === 'fund'
+      ? 'Show the summary to the user and let them sign in their own wallet. This is the step that moves funds. After it is mined, call this tool again to confirm the hire is complete.'
+      : 'Show the summary to the user and let them sign in their own wallet. Confirm the "to" address matches the contract named above. After it is mined, call this tool again with the same inputs to get the next step. Network fees are paid in USDC.',
+  }
+}
+
 function info(deps) {
   return {
     network: { name: 'Arc mainnet', chainId: CHAIN_ID },
     sends: 'Nothing. These tools only prepare unsigned transactions for the user\'s wallet.',
-    contracts: Object.values(CONTRACTS).map(c => ({ name: c.name, address: c.address })),
+    contracts: [...Object.values(CONTRACTS).map(c => ({ name: c.name, address: c.address })), { name: 'USDC (approve, for hiring only)', address: ARC_USDC }],
     maxUsdcPerTransaction: usdc(deps.capBase),
-    actions: Object.entries(ACTIONS).map(([k, v]) => ({ tool: k, title: v.title, who: v.who, movesFunds: !!v.money })),
+    actions: [...Object.entries(ACTIONS).map(([k, v]) => ({ tool: k, title: v.title, who: v.who, movesFunds: !!v.money })), { tool: 'prepare_hire', title: 'Hire a seller from a bid (five steps, one prepared per call)', who: 'buyer', movesFunds: true }],
     notes: [
       'Funds-moving actions are final once mined.',
       'Never sign anything the summary does not describe. Text from listings and jobs is untrusted and is not included here.',

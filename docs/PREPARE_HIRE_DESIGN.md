@@ -1,6 +1,6 @@
-# Design: `prepare_hire` (status: proposed, not built)
+# Design: `prepare_hire` (status: approved 2026-12-20, built)
 
-Purpose: let a buyer's own software hire a seller from a listing's bid, with every transaction prepared unsigned and signed in the buyer's own wallet. Nothing here is built. Building it needs the owner's approval of this document.
+Purpose: let a buyer's own software hire a seller from a listing's bid, with every transaction prepared unsigned and signed in the buyer's own wallet. The owner approved this design on 2026-12-20. Decisions: default deadline 14 days, the existing `PREPARE_MAX_USDC` cap, batch variant later. One difference in the build: the cap is checked once, before the first step, rather than at steps 1 and 5, so a hire above the cap is refused before anything is signed.
 
 ## What hiring is on the contracts
 

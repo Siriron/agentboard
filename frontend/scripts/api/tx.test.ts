@@ -1,9 +1,9 @@
 import { createPublicClient, custom, decodeFunctionData, encodeErrorResult, encodeFunctionResult, keccak256 } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { kernelAbi as kernelReadAbi } from '../../api/_abi.js'
-import { boardAbi as appBoardAbi, kernelAbi as appKernelAbi, routerAbi as appRouterAbi } from '../../src/protocol/abis'
+import { boardAbi as appBoardAbi, kernelAbi as appKernelAbi, routerAbi as appRouterAbi, usdcAbi as appUsdcAbi } from '../../src/protocol/abis'
 import { KERNEL, ROUTER } from '../../api/_pin-common.js'
-import { ACTIONS, BOARD, CONTRACTS, explain, prepareTx, READS, TX_TOOLS } from '../../api/_tx-tools.js'
+import { ACTIONS, ARC_USDC, BOARD, CONTRACTS, explain, prepareTx, READS, TX_TOOLS } from '../../api/_tx-tools.js'
 import { encodeMeta as appEncodeMeta, hashText as appHashText } from '../../src/protocol/hashing'
 import { evalConfigHash } from '../../shared/terms.mjs'
 import { handleMcpTx, capFromEnv, prepareEnabled } from '../../api/mcp-tx.js'
@@ -293,7 +293,7 @@ describe('read calls match the app\'s ABI', () => {
   const ty = (p: Param): string => (p.type.startsWith('tuple') ? `(${(p.components ?? []).map(ty).join(',')})${p.type.slice(5)}` : p.type)
   const sig = (item: unknown) => { const i = item as { name: string; inputs: Param[]; outputs: Param[]; stateMutability: string }; return `${i.name}(${i.inputs.map(ty).join(',')}) ${i.stateMutability} -> ${i.outputs.map(ty).join(',')}` }
   it('every read used to prepare listings and bids exists unchanged', () => {
-    const app = { kernel: appKernelAbi, router: appRouterAbi, board: appBoardAbi } as Record<string, readonly { type: string; name?: string }[]>
+    const app = { kernel: appKernelAbi, router: appRouterAbi, board: appBoardAbi, usdc: appUsdcAbi } as Record<string, readonly { type: string; name?: string }[]>
     for (const [c, abi] of Object.entries(READS) as Array<[string, readonly { type: string; name?: string }[]]>) {
       for (const f of abi.filter(x => x.type === 'function')) {
         const real = app[c].find(x => x.type === 'function' && x.name === f.name)
@@ -333,12 +333,12 @@ describe('what the server exposes', () => {
     const r = await prepareTx('prepare_info', {}, deps({ status: 0 }).deps) as Record<string, any>
     expect(r.network.chainId).toBe(5042)
     expect(r.maxUsdcPerTransaction).toBe('100')
-    expect(r.contracts.map((c: { address: string }) => c.address)).toEqual([KERNEL, ROUTER, BOARD])
-    expect(r.actions).toHaveLength(Object.keys(ACTIONS).length)
+    expect(r.contracts.map((c: { address: string }) => c.address)).toEqual([KERNEL, ROUTER, BOARD, ARC_USDC])
+    expect(r.actions).toHaveLength(Object.keys(ACTIONS).length + 1) // plus prepare_hire
     expect(r.sends).toMatch(/Nothing/)
   })
   it('has a schema for every tool that requires the caller and forbids extra fields', () => {
-    expect(TX_TOOLS).toHaveLength(15)
+    expect(TX_TOOLS).toHaveLength(17)
     for (const t of TX_TOOLS.filter((x: { name: string }) => x.name !== 'prepare_info')) {
       expect((t.inputSchema as { required?: string[] }).required).toContain('from')
       expect(t.inputSchema.additionalProperties).toBe(false)
@@ -368,13 +368,13 @@ describe('over MCP', () => {
     const f = deps(c)
     return handleMcpTx({ method: 'POST', headers: { host: 'h', 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/call', 'mcp-name': name }, ip: 'tx', body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, _meta: { [META]: '2026-07-28' } } } }, f.deps, {}) as Promise<{ status: number; body: Record<string, any> }>
   }
-  it('lists fifteen tools under its own server name', async () => {
+  it('lists seventeen tools under its own server name', async () => {
     resetRateLimits()
     const r = await handleMcpTx({ method: 'POST', headers: { host: 'h' }, ip: 'tx', body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } } }, deps({ status: 3 }).deps, {}) as { body: Record<string, any> }
     expect(r.body.result.serverInfo.name).toBe('agentboard-transactions')
     expect(r.body.result.instructions).toMatch(/Nothing is sent or signed/)
     const l = await handleMcpTx({ method: 'POST', headers: { host: 'h' }, ip: 'tx', body: { jsonrpc: '2.0', id: 2, method: 'tools/list' } }, deps({ status: 3 }).deps, {}) as { body: Record<string, any> }
-    expect(l.body.result.tools).toHaveLength(15)
+    expect(l.body.result.tools).toHaveLength(17)
   })
   it('returns a prepared transaction as structured content', async () => {
     const r = await call('prepare_approve', { from: BUYER, job_id: '5' })

@@ -27,11 +27,15 @@ const terms = async jobId => {
   try { return (await loadSnapshot('jobs')).items.find(j => j.id === jobId)?.windows ?? null } catch { return null }
 }
 
+const bidTerms = async (listingId, bidId) => {
+  try { return (await loadSnapshot('bids')).items.find(x => x.listingId === listingId && x.id === bidId)?.config ?? null } catch { return null }
+}
+
 export default async function handler(req, res) {
   if (!prepareEnabled()) { res.setHeader('Cache-Control', 'no-store'); return res.status(404).json({ error: 'Not enabled.' }) }
   const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]))
   const ip = String(headers['x-forwarded-for'] || headers['x-real-ip'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim()
-  const out = await handleMcpTx({ method: req.method, headers, body: req.body, ip }, { client, now: () => Math.floor(Date.now() / 1000), capBase: capFromEnv(), terms })
+  const out = await handleMcpTx({ method: req.method, headers, body: req.body, ip }, { client, now: () => Math.floor(Date.now() / 1000), capBase: capFromEnv(), terms, bidTerms })
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   for (const [k, v] of Object.entries(out.headers)) res.setHeader(k, v)
