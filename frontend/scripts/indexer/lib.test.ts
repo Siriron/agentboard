@@ -248,6 +248,17 @@ describe('verified terms, disputes, bids and the events feed', () => {
     expect(bids[0]).toMatchObject({ listingId: '1', id: '0', status: 3, hasTerms: true })
   })
 
+  it('publishes the declared terms for active bids only, never for accepted ones', () => {
+    const s: any = hired()
+    expect(buildBids(s)[0].config).toBeNull() // accepted: the job windows already summarise it
+    s.bids['1']['0'].status = 1
+    const active = buildBids(s)[0] as { config: { mode: number; validators: string[] } | null }
+    expect(active.config).toEqual(s.bids['1']['0'].cfg)
+    expect(active.config?.validators).toBeDefined()
+    s.bids['1']['0'].cfg = null
+    expect(buildBids(s)[0]).toMatchObject({ hasTerms: false, config: null })
+  })
+
   it('keeps a newest-first feed with the people involved, without duplicates', () => {
     const s = hired()
     const evs = [

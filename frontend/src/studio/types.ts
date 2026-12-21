@@ -19,7 +19,7 @@ export interface JobRow {
 }
 /** Review, response and decision windows in seconds. Present only when the accepted bid's terms hash to what the router stored. */
 export interface Windows { mode: number; reviewWindow: number; responseWindow: number; decisionWindow: number; timeoutProviderBps: number }
-export interface BidRow { listingId: string; id: string; provider: string; price: string; validUntil: number; status: number; placedT: number; hasTerms: boolean }
+export interface BidRow { listingId: string; id: string; provider: string; price: string; validUntil: number; status: number; placedT: number; hasTerms: boolean; config?: { mode: number; reviewWindow: number; responseWindow: number; decisionWindow: number; timeoutProviderBps: number; validators: string[] } | null }
 export interface EventRow { key: string; block: number; t: number; type: string; jobId?: string; jobNumber?: string | null; listingId?: string; actors: string[]; amount?: string }
 export interface ListingRow {
   id: string; client: string; invitee: string | null; maxBudget: string; biddingEnds: number; status: number

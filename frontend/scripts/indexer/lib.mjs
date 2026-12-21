@@ -315,13 +315,17 @@ export function buildJobs(s) {
     })
 }
 
-/** Bids that are open or accepted, newest first. Withdrawn bids carry no deadline, so they are left out. */
+/**
+ * Bids that are open or accepted, newest first. Withdrawn bids carry no deadline, so they are left out.
+ * `config` is the evaluation terms the bid declared (public onchain data), for active bids only. It is NOT proof:
+ * a reader must hash it with the router's arbitrator and compare with the bid's onchain `evalConfigHash`.
+ */
 export function buildBids(s) {
   const out = []
   for (const [lid, bids] of Object.entries(s.bids)) {
     for (const b of Object.values(bids)) {
       if (b.status === 2) continue
-      out.push({ listingId: lid, id: b.id, provider: b.provider, price: b.price, validUntil: b.validUntil, status: b.status, placedT: b.placedT, hasTerms: !!b.cfg })
+      out.push({ listingId: lid, id: b.id, provider: b.provider, price: b.price, validUntil: b.validUntil, status: b.status, placedT: b.placedT, hasTerms: !!b.cfg, config: b.status === 1 ? (b.cfg ?? null) : null })
     }
   }
   out.sort((x, y) => (y.placedT - x.placedT) || (BigInt(y.listingId) > BigInt(x.listingId) ? 1 : -1))
