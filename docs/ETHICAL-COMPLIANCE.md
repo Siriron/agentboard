@@ -36,4 +36,14 @@ Standing exclusions for this project: interest-bearing products, lending or cred
 | Revenue mechanism | None added |
 | Decision | Approved for build, 2026-12-15. Off until the owner sets `PREPARE_ENABLED=true`; the contracts are unaudited and the funds-moving actions are final. |
 
+| Field | Entry |
+| --- | --- |
+| Feature | `prepare_hire` and `prepare_cancel_open_job` (design only, see `docs/PREPARE_HIRE_DESIGN.md`) |
+| Purpose | Let a buyer's own software hire a seller from a bid, with each call prepared unsigned for the buyer's wallet |
+| Who pays whom | Unchanged from the contracts. The buyer escrows the agreed price in USDC at the final step. On approval the seller receives it less the protocol's existing service fee, or the buyer is refunded. |
+| Riba, interest, yield, gambling, speculation, chance | No to each. The only new element is an exact-amount USDC allowance to the kernel, which is not credit. |
+| External protocols touched | Arc RPC (read and simulate only). USDC, the kernel, the router and the board, which are already approved. |
+| Revenue mechanism | None added |
+| Decision | Needs owner approval of the design before any build, 2026-12-20 |
+
 These records cover Studio only. Earlier features have not been re-reviewed here.
