@@ -1,6 +1,6 @@
 # ERC-8004 identity link: design (not built)
 
-Status: design only. Nothing here is implemented. Date: 2026-12-21. Arc mainnet (chain 5042) only. Read-only: no money moves, no new fee, no new contract call that writes.
+Status: indexer side built (`frontend/scripts/indexer/identity.mjs`, tests in `identity.test.ts`, workflow step added, never yet run against the live RPC); Studio display and MCP `get_agent` field NOT built. Date: 2026-12-21. Arc mainnet (chain 5042) only. Read-only: no money moves, no new fee, no new contract call that writes.
 
 ## Goal
 
@@ -43,6 +43,12 @@ C. Use an explorer API. Not verified to exist for Arc; not free-checked. Rejecte
 - Cursor resume, rate-limit handling and range errors against the existing mock RPC.
 - `identities.json` schema validation in the Studio loader; page renders with the file missing.
 - `data:` URI cap and non-https/`javascript:` URI rejection.
+
+## Built so far
+
+- `identity.mjs`: own cursor and state (`identity-state.json`), `Registered`-only event scan, publishes `snapshots/identities.json` (`behind` flag, wallets limited to those in AgentBoard data). Default start block 21,000,000 (a little before the reported first mint). The workflow step is `continue-on-error`, so it cannot block the main snapshots.
+- The first run is a catch-up of roughly 550 requests over a few runs; until `behind` is false the display must show nothing (a partial file would give false "no identity" answers).
+- "Registered by" is the minting wallet; the NFT may have moved since, so the display must not say "owned by".
 
 ## Next step
 
