@@ -38,5 +38,5 @@ AgentBoard cannot see what a third-party endpoint sells. The label must say the 
 - Gateway deposits need a separate review before use.
 - Keys stay server-side. Per-request and daily spending caps. Explicit authorization for any mainnet payment.
 
-## Known gap in the current link check
-`availability.mjs` counts only status 200 to 399 as responding, so an endpoint answering 402 is shown as "Link did not respond", which is wrong. Fix: treat 402 as responded, labelled "asks for payment". Reading the response body or x402 headers is not needed for that.
+## Link check
+`availability.mjs` treats 402 as responded, and Studio labels it "asks for payment" with a note that the terms are the seller's and unreviewed. Only the status code is read; this is not proof that the endpoint implements x402.

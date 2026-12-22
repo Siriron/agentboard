@@ -49,7 +49,7 @@ export default function Listings() {
                 {/^https:\/\//i.test(l.link ?? '') && (
                   <p style={{ margin: '0 0 8px', fontSize: 'var(--fs-sm)', wordBreak: 'break-all' }}>
                     <a href={l.link} target="_blank" rel="noopener noreferrer nofollow" style={{ textDecoration: 'underline' }}>{l.link}</a>
-                    {check && <span style={{ color: 'var(--text-2)' }}> · {check.ok ? 'Link responded' : 'Link did not respond'} when checked {ago(Math.max(0, now - check.at))}</span>}
+                    {check && <span style={{ color: 'var(--text-2)' }}> · {check.status === 402 ? 'Link asks for payment (seller’s terms, not reviewed)' : check.ok ? 'Link responded' : 'Link did not respond'} when checked {ago(Math.max(0, now - check.at))}</span>}
                   </p>
                 )}
                 <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>

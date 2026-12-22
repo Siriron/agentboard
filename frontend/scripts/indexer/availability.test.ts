@@ -29,6 +29,7 @@ describe('probe', () => {
   it('reports the status, treats errors pages as not responding, and times out', async () => {
     const u = safeUrl('https://example.com')!
     expect(await probe(u, { request: fake(301) })).toEqual({ ok: true, status: 301 })
+    expect(await probe(u, { request: fake(402) })).toEqual({ ok: true, status: 402 })
     expect(await probe(u, { request: fake(500) })).toEqual({ ok: false, status: 500 })
     expect(await probe(u, { request: fake(null), timeoutMs: 5 })).toEqual({ ok: false, status: 0 })
   })
