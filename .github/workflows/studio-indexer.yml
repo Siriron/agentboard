@@ -66,6 +66,13 @@ jobs:
           ARC_RPC_URLS: ${{ secrets.ARC_RPC_URLS }}
         run: node scripts/indexer/identity.mjs
 
+      - name: Check listing links
+        continue-on-error: true
+        working-directory: frontend
+        env:
+          DATA_DIR: ${{ github.workspace }}/data-out
+        run: node scripts/indexer/availability.mjs
+
       - name: Publish snapshots
         working-directory: data-out
         run: |
@@ -82,6 +89,9 @@ jobs:
           was_behind=$( { git show HEAD:snapshots/meta.json; git show HEAD:snapshots/identities.json; } 2>/dev/null | grep -c '"behind":true' || true)
           # identities.json changes on every run (timestamps), so only a change in its wallets counts.
           if [ -f snapshots/identities.json ] && [ "$(jq -cS .wallets snapshots/identities.json)" != "$( (git show HEAD:snapshots/identities.json 2>/dev/null || echo '{}') | jq -cS .wallets)" ]; then meaningful="$meaningful identities"; fi
+          # Link checks carry timestamps, so only a change in which links respond counts.
+          answers() { jq -cS '.links // {} | map_values(.ok)' 2>/dev/null; }
+          if [ -f snapshots/availability.json ] && [ "$(answers < snapshots/availability.json)" != "$( (git show HEAD:snapshots/availability.json 2>/dev/null || echo '{}') | answers)" ]; then meaningful="$meaningful availability"; fi
           # A rebuild from scratch publishes nothing until it catches up, but its progress must be kept.
           rebuilding=0; [ -f rebuild.json ] && rebuilding=1
           last=$(git log -1 --format=%ct 2>/dev/null || echo 0)

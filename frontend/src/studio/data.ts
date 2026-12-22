@@ -22,6 +22,11 @@ export const isArchive = (v: unknown): v is { total: number; pageSize: number; p
   const o = v as { total?: unknown; pageSize?: unknown; pages?: unknown } | null
   return !!o && isNum(o.total) && isNum(o.pageSize) && isNum(o.pages)
 }
+export type Availability = { links: Record<string, { ok: boolean; status: number; at: number }> }
+export const isAvailability = (v: unknown): v is Availability => {
+  const links = (v as { links?: unknown } | null)?.links
+  return !!links && typeof links === 'object' && Object.values(links).every(r => !!r && typeof (r as { ok?: unknown }).ok === 'boolean' && isNum((r as { at?: unknown }).at))
+}
 export const isListings = (v: unknown): v is Items<ListingRow> => items(v, x => isStr(x.id) && isStr(x.client) && isAmount(x.maxBudget) && isNum(x.biddingEnds) && isStr(x.title))
 export const isBids = (v: unknown): v is Items<BidRow> => items(v, x => isStr(x.listingId) && isStr(x.provider) && isAmount(x.price) && isNum(x.validUntil) && isNum(x.status))
 export const isEvents = (v: unknown): v is Items<EventRow> => items(v, x => isStr(x.key) && isStr(x.type) && isNum(x.t) && Array.isArray(x.actors))

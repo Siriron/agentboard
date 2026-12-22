@@ -173,3 +173,4 @@ Limits to keep in mind:
 
 - `identities.json`: ERC-8004 agent ids registered by wallets that appear in AgentBoard data (`scripts/indexer/identity.mjs`, separate state `identity-state.json`). Shown on seller pages and in MCP `get_agent`. Not verified by AgentBoard and not part of the score. Absence does not mean a wallet has no identity.
 - `archive.json` and `archive-<n>.json`: all settled jobs in finishing order, 500 per page. Pages exist only once there are more than 1,000 settled jobs; the Archive tab is hidden until then.
+- `availability.json`: whether the https link on each open listing responded (`scripts/indexer/availability.mjs`). Public addresses only, no redirects followed, no body read. It says nothing about whether an agent works.

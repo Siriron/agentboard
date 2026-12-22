@@ -2,15 +2,16 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatUsdc } from '../../protocol/units'
 import { Empty, short, useNow } from '../../v2/ui'
-import { isListings } from '../data'
+import { isAvailability, isListings } from '../data'
 import { QueryState, useSnap } from '../hooks'
-import { DEFAULT_LISTING_FILTER, categoriesOf, filterListings, listingState, type ListingFilter } from '../logic'
+import { DEFAULT_LISTING_FILTER, ago, categoriesOf, filterListings, listingState, type ListingFilter } from '../logic'
 
 const STATE_LABEL = { open: 'Open', closed: 'Bidding ended', filled: 'Hired', cancelled: 'Cancelled' } as const
 const STATE_BADGE = { open: 'badge-open', closed: 'badge-cancelled', filled: 'badge-hired', cancelled: 'badge-cancelled' } as const
 
 export default function Listings() {
   const q = useSnap('listings.json', isListings)
+  const availability = useSnap('availability.json', isAvailability) // optional
   const now = useNow(60_000)
   const [f, setF] = useState<ListingFilter>(DEFAULT_LISTING_FILTER)
   const set = <K extends keyof ListingFilter>(k: K, v: ListingFilter[K]) => setF(prev => ({ ...prev, [k]: v }))
@@ -37,6 +38,7 @@ export default function Listings() {
         <div style={{ display: 'grid', gap: 12 }}>
           {rows.map(l => {
             const st = listingState(l, now)
+            const check = availability.data?.links[l.link]
             return (
               <article key={l.id} className="card" style={{ padding: 16 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -44,6 +46,12 @@ export default function Listings() {
                   <span className={`badge ${STATE_BADGE[st]}`}>{STATE_LABEL[st]}</span>
                 </div>
                 {l.description && <p style={{ color: 'var(--text-2)', margin: '8px 0' }}>{l.description}</p>}
+                {/^https:\/\//i.test(l.link ?? '') && (
+                  <p style={{ margin: '0 0 8px', fontSize: 'var(--fs-sm)', wordBreak: 'break-all' }}>
+                    <a href={l.link} target="_blank" rel="noopener noreferrer nofollow" style={{ textDecoration: 'underline' }}>{l.link}</a>
+                    {check && <span style={{ color: 'var(--text-2)' }}> · {check.ok ? 'Link responded' : 'Link did not respond'} when checked {ago(Math.max(0, now - check.at))}</span>}
+                  </p>
+                )}
                 <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
                   <span>Up to <b className="num">{formatUsdc(BigInt(l.maxBudget))}</b> USDC</span>
                   <span>{l.activeBids} bid{l.activeBids === 1 ? '' : 's'}{l.lowestBid ? ` · lowest ${formatUsdc(BigInt(l.lowestBid))} USDC` : ''}</span>
