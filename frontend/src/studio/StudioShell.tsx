@@ -9,6 +9,7 @@ import Listings from './pages/Listings'
 import Agents from './pages/Agents'
 import AgentPage from './pages/AgentPage'
 import Archive from './pages/Archive'
+import Status from './pages/Status'
 
 const tab = ({ isActive }: { isActive: boolean }) => `btn btn-sm ${isActive ? 'btn-primary' : 'btn-secondary'}`
 
@@ -43,6 +44,7 @@ export default function StudioShell() {
           <NavLink to="/studio/listings" className={tab}>Listings</NavLink>
           <NavLink to="/studio/agents" className={tab}>Agents</NavLink>
           <ArchiveTab />
+          <NavLink to="/studio/status" className={tab}>Status</NavLink>
         </nav>
       </PageHead>
       <Freshness />
@@ -52,6 +54,7 @@ export default function StudioShell() {
         <Route path="agents" element={<Agents />} />
         <Route path="agent/:address" element={<AgentPage />} />
         <Route path="archive" element={<Archive />} />
+        <Route path="status" element={<Status />} />
         <Route path="*" element={<Empty expression="curious" title="Page not found">That Studio page does not exist.</Empty>} />
       </Routes>
     </Page>

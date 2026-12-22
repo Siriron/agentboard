@@ -69,7 +69,8 @@ export async function runIndexer(opts = {}) {
   if (!state) { o.log('starting from a fresh state'); state = emptyState({ chainId: o.chainId, fromBlock: o.fromBlock, addresses }) }
 
   // A range or rate-limit error means "ask for less", so it must not wait for every backup endpoint to time out first.
-  const message = err => String(err?.details ?? err?.shortMessage ?? err?.message ?? err)
+  // Published in meta.json, so URLs (which may carry an API key) are removed.
+  const message = err => String(err?.details ?? err?.shortMessage ?? err?.message ?? err).replace(/https?:\/\/\S+/g, '<rpc>')
   const isRate = err => /rate|429|too many requests|capacity|unavailable|timeout|timed out/i.test(message(err))
   // Only a clear "range too large" answer is about size. Rate limits and timeouts are about speed, so asking for less would only make more requests.
   const isRange = err => !isRate(err) && /\brange\b|too many (results|logs)|too large|response size|query returned more than|more than \d+ results/i.test(message(err))

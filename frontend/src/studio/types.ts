@@ -3,7 +3,7 @@ export const SCHEMA = 1
 
 export interface SnapMeta {
   schema: number; chainId: number; fromBlock: string; lastBlock: string; head?: string; behind?: boolean
-  generatedAt: number; counts: { jobs: number; listings: number }
+  generatedAt: number; counts: { jobs: number; listings: number }; lastError?: string
 }
 export interface DayPoint { day: string; created: number; completed: number; volume: string }
 export interface Overview {

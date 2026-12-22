@@ -1,5 +1,5 @@
 // ERC-8004 identity data published by scripts/indexer/identity.mjs. Validated like every other snapshot.
-export type Identities = { behind: boolean; registry: string; wallets: Record<string, { ids: string[]; more?: boolean }> }
+export type Identities = { lastBlock?: string; lastError?: string; behind: boolean; registry: string; wallets: Record<string, { ids: string[]; more?: boolean }> }
 
 export const isIdentities = (v: unknown): v is Identities => {
   if (typeof v !== 'object' || v === null) return false
