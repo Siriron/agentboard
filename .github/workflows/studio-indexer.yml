@@ -79,7 +79,9 @@ jobs:
           meaningful=$(git diff --cached --name-only | grep -E '^(snapshots/(overview|jobs|listings|agents)\.json|vercel\.json)$' || true)
           behind=$(cat snapshots/meta.json snapshots/identities.json 2>/dev/null | grep -c '"behind":true' || true)
           # Also publish the run that finishes catching up, so the published flag flips to "caught up".
-          was_behind=$(git show HEAD:snapshots/meta.json 2>/dev/null | grep -c '"behind":true' || true)
+          was_behind=$( { git show HEAD:snapshots/meta.json; git show HEAD:snapshots/identities.json; } 2>/dev/null | grep -c '"behind":true' || true)
+          # identities.json changes on every run (timestamps), so only a change in its wallets counts.
+          if [ -f snapshots/identities.json ] && [ "$(jq -cS .wallets snapshots/identities.json)" != "$( (git show HEAD:snapshots/identities.json 2>/dev/null || echo '{}') | jq -cS .wallets)" ]; then meaningful="$meaningful identities"; fi
           # A rebuild from scratch publishes nothing until it catches up, but its progress must be kept.
           rebuilding=0; [ -f rebuild.json ] && rebuilding=1
           last=$(git log -1 --format=%ct 2>/dev/null || echo 0)
