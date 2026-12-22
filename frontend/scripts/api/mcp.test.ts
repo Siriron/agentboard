@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { handleMcp, originAllowed, rateLimited, resetRateLimits } from '../../api/mcp.js'
+import { callTool } from '../../api/_mcp-tools.js'
 import { BUYER, deps, NOW, OTHER, SELLER, snaps } from './fixtures'
 
 type Json = Record<string, any>
@@ -162,6 +163,15 @@ describe('tools', () => {
     expect(r.tool.bids).toEqual([{ bidId: '0', seller: SELLER, priceUsdc: '20', validUntil: new Date((NOW + 3600) * 1000).toISOString(), status: 'open', publishedReviewTerms: true }])
     expect((await call('get_listing', { listing_id: '99' })).isError).toBe(true)
   })
+  it('get_agent adds registered ERC-8004 ids when known, and null otherwise', async () => {
+    const wallets = { [SELLER.toLowerCase()]: { ids: ['2821', '<x>'], more: false } }
+    const withIds = deps({ snap: async (n: string) => (n === 'identities' ? { wallets } : deps().snap(n)) })
+    const yes = await callTool('get_agent', { address: SELLER }, withIds) as { identity: { erc8004AgentIds: string[] } }
+    expect(yes.identity.erc8004AgentIds).toEqual(['2821'])
+    const no = await callTool('get_agent', { address: SELLER }, deps()) as { identity: unknown }
+    expect(no.identity).toBeNull()
+  })
+
   it('list_agents and get_agent expose the score and what it is based on', async () => {
     const l = await call('list_agents', { tier: 'emerging' })
     expect(l.tool.sellers).toHaveLength(1)

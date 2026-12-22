@@ -51,3 +51,14 @@ describe('helpers', () => {
     expect(iso(0)).toBeNull(); expect(iso(1_800_000_000)).toBe('2027-01-15T08:00:00.000Z')
   })
 })
+
+describe('identities snapshot', () => {
+  it('loads the wallet map (no schema or items) and rejects other shapes', async () => {
+    const serve = (body: unknown) => ({ fetchImpl: (async () => ({ ok: true, status: 200, json: async () => body })) as unknown as typeof fetch })
+    clearSnapshotCache()
+    expect((await loadSnapshot('identities', serve({ wallets: {} }))).wallets).toEqual({})
+    clearSnapshotCache()
+    await expect(loadSnapshot('identities', serve({ wallets: [] }))).rejects.toThrow(/unexpected format/)
+    clearSnapshotCache()
+  })
+})

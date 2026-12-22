@@ -56,7 +56,7 @@ const DEFINITIONS = [
   },
   {
     name: 'get_agent', title: 'Get a seller',
-    description: 'One seller: score, tier, outcome breakdown, buyers, delivery time, recent jobs and open bids. Returns found=false for an address with no published history.',
+    description: 'One seller: score, tier, outcome breakdown, buyers, delivery time, recent jobs and open bids. Returns found=false for an address with no published history. identity lists ERC-8004 agent ids this wallet registered (not verified by AgentBoard); null means none are known here, not that none exist.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['address'], properties: { address: addressProp } },
   },
   {
@@ -189,7 +189,14 @@ export async function callTool(name, args, deps) {
       const jobs = (await deps.snap('jobs')).items.filter(j => eq(j.provider, who)).slice(0, 10).map(jobSummary)
       let bids = []
       try { bids = (await deps.snap('bids')).items.filter(b => eq(b.provider, who) && b.status === 1) } catch { /* optional */ }
+      let identity = null
+      try {
+        const known = (await deps.snap('identities')).wallets[who]
+        const ids = Array.isArray(known?.ids) ? known.ids.filter(i => isDecimalId(i)).slice(0, 20) : []
+        if (ids.length) identity = { erc8004AgentIds: ids, more: !!known.more, note: 'Registered by this wallet in Arc\'s ERC-8004 identity registry. Not verified by AgentBoard, ownership may have moved since, and it does not affect the score.' }
+      } catch { /* optional */ }
       return withFreshness({
+        identity,
         found: !!row, seller: row ? agentSummary(row) : null, recentJobs: jobs,
         openBids: bids.slice(0, 10).map(b => ({ listingId: b.listingId, bidId: b.id, priceUsdc: usdc(b.price), validUntil: iso(b.validUntil) })),
         scoreNote: 'Score = 100 × (points + 1.5) / (finished + 3). Completed counts 1, a split counts the seller\'s share, rejected or expired-without-delivery count 0. Jobs the seller hired themselves are excluded.',

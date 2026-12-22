@@ -3,7 +3,7 @@
 const DEFAULT_URL = 'https://raw.githubusercontent.com/Siriron/agentboard/data/snapshots'
 export const dataUrl = () => (process.env.STUDIO_DATA_URL || DEFAULT_URL).replace(/\/+$/, '')
 
-export const SNAPSHOTS = new Set(['meta', 'overview', 'jobs', 'listings', 'bids', 'agents', 'events'])
+export const SNAPSHOTS = new Set(['meta', 'overview', 'jobs', 'listings', 'bids', 'agents', 'events', 'identities'])
 const cache = new Map() // name -> { at, data }
 
 export class Unavailable extends Error {
@@ -22,7 +22,11 @@ export async function loadSnapshot(name, { fetchImpl = fetch, ttlMs = 60_000, no
     try { res = await fetchImpl(`${dataUrl()}/${name}.json`, { signal: ctrl.signal, headers: { accept: 'application/json' } }) } finally { clearTimeout(timer) }
     if (!res.ok) throw new Unavailable(res.status === 404 ? 'The indexer has not published this data yet.' : undefined)
     const body = await res.json()
-    if (!body || body.schema !== 1 || (name !== 'meta' && name !== 'overview' && !Array.isArray(body.items))) throw new Unavailable('Published data has an unexpected format.')
+    // identities.json has its own shape: a wallet -> ids map, no schema number or item list.
+    const valid = name === 'identities'
+      ? !!body?.wallets && typeof body.wallets === 'object' && !Array.isArray(body.wallets)
+      : body?.schema === 1 && (name === 'meta' || name === 'overview' || Array.isArray(body.items))
+    if (!valid) throw new Unavailable('Published data has an unexpected format.')
     cache.set(name, { at: nowMs(), data: body })
     return body
   } catch (err) {
