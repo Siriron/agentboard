@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Empty, useNow } from '../../v2/ui'
 import { isBids, isJobs, isListings } from '../data'
+import { actionsFor } from '../approvals'
 import { walletDeadlines, type Deadline } from '../deadlines'
 import { QueryState, useSnap } from '../hooks'
 import { buildIcs } from '../ics'
@@ -42,9 +43,24 @@ export default function Deadlines({ account }: { account: string }) {
   if (!jobs.data || !listings.data) return state
   const list = walletDeadlines({ jobs: jobs.data.items, listings: listings.data.items, bids: bids.data?.items ?? [] }, account, now)
   const upcoming = list.filter(d => !d.due).length
+  const actions = actionsFor(list, new Set(listings.data.items.filter(l => l.activeBids > 0).map(l => l.id)))
   const feed = `${window.location.origin}/api/feed?address=${account}`
   return (
     <div>
+      {actions.length > 0 && (
+        <section aria-label="Waiting on you" style={{ marginBottom: 16 }}>
+          <h4 style={{ margin: '0 0 8px' }}>Waiting on you ({actions.length})</h4>
+          <ul style={{ display: 'grid', gap: 8, padding: 0, margin: 0 }}>
+            {actions.map(a => (
+              <li key={a.id} className="card" style={{ padding: 12, listStyle: 'none' }}>
+                <Link to={a.to} className="btn btn-primary btn-sm">{a.label}</Link>
+                <p style={{ margin: '6px 0 0' }}>{a.title}. {a.detail} {a.due ? 'Available now.' : `Closes ${untilText(a.at, now)}.`}</p>
+              </li>
+            ))}
+          </ul>
+          <p style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)', marginTop: 8 }}>From published data, which can lag by up to 2 hours. The job or listing page reads the chain and is where you sign.</p>
+        </section>
+      )}
       {list.length === 0 ? (
         <Empty expression="idle" title="No deadlines">Nothing is waiting on you in the published data. Deadlines appear here when you hire, get hired, list work or bid.</Empty>
       ) : (
