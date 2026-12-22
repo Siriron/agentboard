@@ -55,7 +55,7 @@ export function probe(url, { timeoutMs = 8000, lookup = publicLookup(), request 
     const timer = setTimeout(() => end({ ok: false, status: 0 }), timeoutMs) // a hard limit, not only socket idle time
     try {
       req = request(url, { method: 'GET', lookup, agent: false, headers: { 'user-agent': 'AgentBoard-link-check', accept: '*/*' } }, res => {
-        end({ ok: (res.statusCode >= 200 && res.statusCode < 400) || res.statusCode === 402, // 402: up, and asking for payment status: res.statusCode })
+        end({ ok: (res.statusCode >= 200 && res.statusCode < 400) || res.statusCode === 402, status: res.statusCode }) // 402: up, and asking for payment
       })
       req.on('error', () => end({ ok: false, status: 0 }))
       req.end()
