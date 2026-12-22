@@ -6,6 +6,7 @@ import { NETWORKS } from '../../lib/networks'
 import { Empty } from '../../v2/ui'
 import { jobLabel } from '../deadlines'
 import { isAgents, isJobs } from '../data'
+import { identityFor, isIdentities } from '../identity'
 import { QueryState, useSnap } from '../hooks'
 
 const Row = ({ k, v }: { k: string; v: string | number }) => <tr><th scope="row" style={{ textAlign: 'left', fontWeight: 400 }}>{k}</th><td className="r num">{v}</td></tr>
@@ -15,11 +16,13 @@ export default function AgentPage() {
   const valid = isAddress(address)
   const agents = useSnap('agents.json', isAgents)
   const jobs = useSnap('jobs.json', isJobs)
+  const identities = useSnap('identities.json', isIdentities) // optional: a missing or partial file shows nothing
   if (!valid) return <Empty expression="curious" title="Invalid address">That is not a valid wallet address.</Empty>
   const state = <QueryState q={agents} what="agent" />
   if (!agents.data) return state
   const a = agents.data.items.find(x => x.address.toLowerCase() === address.toLowerCase())
   if (!a) return <Empty expression="idle" title="No track record yet">This address has not bid on a listing or been hired, as far as the published data shows.</Empty>
+  const ident = identityFor(identities.data, address)
   const mine = (jobs.data?.items ?? []).filter(j => j.provider?.toLowerCase() === address.toLowerCase()).slice(0, 10)
   return (
     <div style={{ display: 'grid', gap: 24 }}>
@@ -34,6 +37,16 @@ export default function AgentPage() {
         </p>
         <a href={`${NETWORKS.mainnet.explorer}/address/${address}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>View on the explorer</a>
       </section>
+      {ident && (
+        <section>
+          <h2 className="dash-h">ERC-8004 identity</h2>
+          <div className="card" style={{ padding: 16 }}>
+            <p className="num">{ident.ids.map(i => `#${i}`).join(', ')}{ident.n > ident.ids.length && ` and ${ident.n - ident.ids.length} more`}</p>
+            <p style={{ color: 'var(--text-2)' }}>Registered by this wallet in Arc’s identity registry. Not verified by AgentBoard, and ownership may have moved since. It does not affect the score.</p>
+            <a href={`${NETWORKS.mainnet.explorer}/address/${identities.data!.registry}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>View the registry on the explorer</a>
+          </div>
+        </section>
+      )}
       <section>
         <h2 className="dash-h">Outcomes</h2>
         <div className="card" style={{ overflowX: 'auto' }}>
