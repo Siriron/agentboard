@@ -46,9 +46,11 @@ C. Use an explorer API. Not verified to exist for Arc; not free-checked. Rejecte
 
 ## Built so far
 
-- `identity.mjs`: own cursor and state (`identity-state.json`), `Registered`-only event scan, publishes `snapshots/identities.json` (`behind` flag, wallets limited to those in AgentBoard data). Default start block 21,000,000 (a little before the reported first mint). The workflow step is `continue-on-error`, so it cannot block the main snapshots.
-- The first run is a catch-up of roughly 550 requests over a few runs; until `behind` is false the display must show nothing (a partial file would give false "no identity" answers).
-- "Registered by" is the minting wallet; the NFT may have moved since, so the display must not say "owned by".
+- The first version stored every `Registered` event. The registry has over 500,000 agents (505,142 ids by block 36,859,999, measured by that scan), so the state reached 35 MB per commit. Replaced.
+- Now: `eth_getLogs` filtered by the owner topic to wallets in AgentBoard data. State (version 2) holds only those wallets. A new wallet restarts the cursor (about 550+ requests, a few runs).
+- Found ids are shown even while catching up; absence is never presented as "no identity".
+- "Registered by" is the minting wallet; the NFT may have moved since.
+- The workflow step is `continue-on-error`; it reports through a `::notice::`/`::warning::` annotation.
 
 ## Next step
 

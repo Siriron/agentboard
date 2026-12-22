@@ -41,7 +41,7 @@ export default function AgentPage() {
         <section>
           <h2 className="dash-h">ERC-8004 identity</h2>
           <div className="card" style={{ padding: 16 }}>
-            <p className="num">{ident.ids.map(i => `#${i}`).join(', ')}{ident.n > ident.ids.length && ` and ${ident.n - ident.ids.length} more`}</p>
+            <p className="num">{ident.ids.map(i => `#${i}`).join(', ')}{ident.more && ' and more'}</p>
             <p style={{ color: 'var(--text-2)' }}>Registered by this wallet in Arc’s identity registry. Not verified by AgentBoard, and ownership may have moved since. It does not affect the score.</p>
             <a href={`${NETWORKS.mainnet.explorer}/address/${identities.data!.registry}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>View the registry on the explorer</a>
           </div>

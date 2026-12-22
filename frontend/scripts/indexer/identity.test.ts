@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applyRegistered, buildIdentities, collectWallets, emptyIdentityState, MAX_IDS_PER_WALLET, runIdentity, scanRegistered } from './identity.mjs'
+import { applyRegistered, buildIdentities, collectWallets, emptyIdentityState, MAX_IDS_PER_WALLET, prepareState, runIdentity, scanRegistered } from './identity.mjs'
 
 const A = '0x00000000000000000000000000000000000000A1'
 const B = '0x00000000000000000000000000000000000000b2'
@@ -13,16 +13,16 @@ describe('applyRegistered', () => {
   it('groups ids by lowercase wallet, sorts numerically, ignores duplicates and junk', () => {
     const s = emptyIdentityState({ fromBlock: 100n })
     applyRegistered(s, [{ agentId: 10n, owner: A }, { agentId: 2n, owner: A.toLowerCase() }, { agentId: 10n, owner: A }, { agentId: 5n, owner: 'nope' }, { agentId: 'x', owner: B }, null as never])
-    expect((s.owners as Record<string, { n: number; ids: string[] }>)[A.toLowerCase()]).toEqual({ n: 2, ids: ['2', '10'] })
+    expect((s.owners as Record<string, { more: boolean; ids: string[] }>)[A.toLowerCase()]).toEqual({ ids: ['2', '10'], more: false })
     expect(Object.keys(s.owners)).toEqual([A.toLowerCase()])
     expect(s.lastBlock).toBe('99')
   })
-  it('caps stored ids per wallet but keeps counting', () => {
+  it('caps stored ids per wallet and flags that there are more', () => {
     const s = emptyIdentityState()
     applyRegistered(s, Array.from({ length: MAX_IDS_PER_WALLET + 5 }, (_, i) => ({ agentId: BigInt(i), owner: A })))
-    const row = (s.owners as Record<string, { n: number; ids: string[] }>)[A.toLowerCase()]
+    const row = (s.owners as Record<string, { more: boolean; ids: string[] }>)[A.toLowerCase()]
     expect(row.ids.length).toBe(MAX_IDS_PER_WALLET)
-    expect(row.n).toBe(MAX_IDS_PER_WALLET + 5)
+    expect(row.more).toBe(true)
   })
 })
 
@@ -82,6 +82,7 @@ describe('scanRegistered', () => {
 describe('runIdentity', () => {
   it('publishes the reason, without the RPC URL, when nothing could be read', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ident-'))
+    fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ listings: { 1: { client: A } } }))
     const client = { getChainId: async () => 5042, getBlockNumber: async () => 250n, getLogs: async () => { throw new Error('bad gateway at https://rpc.example/key123') } }
     const r = await runIdentity({ dataDir: dir, client, fromBlock: 101n, steps: [100n], retryDelayMs: 0 })
     expect(r).toMatchObject({ chunks: 0, behind: true })
@@ -99,12 +100,28 @@ describe('runIdentity', () => {
       getLogs: async (p: { fromBlock: bigint }) => { seen.push(p.fromBlock); return p.fromBlock === 101n ? [{ args: { agentId: 7n, owner: A } }] : [] },
     }
     const first = await runIdentity({ dataDir: dir, client, fromBlock: 101n, steps: [100n], log: () => {} })
-    expect(first).toMatchObject({ behind: false, lastBlock: '250', registered: 1, published: 1 })
+    expect(first).toMatchObject({ behind: false, lastBlock: '250', published: 1 })
     const snap = JSON.parse(fs.readFileSync(path.join(dir, 'snapshots', 'identities.json'), 'utf8'))
-    expect(snap.wallets[A.toLowerCase()]).toEqual({ n: 1, ids: ['7'] })
+    expect(snap.wallets[A.toLowerCase()]).toEqual({ ids: ['7'], more: false })
     seen.length = 0
     await runIdentity({ dataDir: dir, client: { ...client, getBlockNumber: async () => 300n }, fromBlock: 101n, steps: [100n] })
     expect(seen[0]).toBe(251n)
     await expect(runIdentity({ dataDir: dir, client: { ...client, getChainId: async () => 1 } })).rejects.toThrow(/chain 1/)
+  })
+})
+
+describe('prepareState', () => {
+  const opts = { chainId: 5042, registry: '0xABC', fromBlock: 100n }
+  const a = A.toLowerCase(), b = B.toLowerCase()
+  it('carries a version 1 cursor over and keeps only the tracked wallets', () => {
+    const v1 = { version: 1, chainId: 5042, registry: '0xabc', lastBlock: '900', owners: { [a]: { n: 1, ids: ['7'] }, [b]: { n: 1, ids: ['8'] } } }
+    const s = prepareState(v1, new Set([a]), opts)
+    expect(s).toMatchObject({ version: 2, lastBlock: '900', tracked: [a], owners: { [a]: { ids: ['7'], more: false } } })
+    expect(Object.keys(s.owners)).toEqual([a])
+  })
+  it('keeps the cursor for known wallets and restarts it for a new one', () => {
+    const saved = { ...prepareState(null, new Set([a]), opts), lastBlock: '900' }
+    expect(prepareState(saved, new Set([a]), opts).lastBlock).toBe('900')
+    expect(prepareState(saved, new Set([a, b]), opts)).toMatchObject({ lastBlock: '99', tracked: [a, b] })
   })
 })
