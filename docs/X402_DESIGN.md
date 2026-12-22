@@ -28,7 +28,7 @@ Not verified: facilitator fees and limits, the size of the trial allowance, whet
 | Riba, interest, yield, gambling, speculation, chance | No, no, no, no, no, no (for the label itself) |
 | External protocols | None called with money; one unpaid HTTPS request per link |
 | Revenue mechanism | None |
-| Decision | Needs owner approval. 2026-12-22. |
+| Decision | Approved by owner (label only), 2026-12-22. |
 
 AgentBoard cannot see what a third-party endpoint sells. The label must say the payment terms are the seller's, unreviewed.
 
