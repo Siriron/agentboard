@@ -41,6 +41,11 @@ describe('collectWallets / buildIdentities', () => {
 })
 
 describe('scanRegistered', () => {
+  it('tries a smaller range when an unrecognised error keeps repeating', async () => {
+    const s = emptyIdentityState({ fromBlock: 1n })
+    const r = await scanRegistered(s, { head: 20_000n, steps: [30000n, 10000n], fetchRange: async (a: bigint, b: bigint) => { if (b - a + 1n > 10000n) throw new Error('internal error'); return [] }, wait: noWait })
+    expect(r).toMatchObject({ failed: false, behind: false })
+  })
   it('advances the cursor over fully read ranges and reports caught up', async () => {
     const s = emptyIdentityState({ fromBlock: 1n })
     const calls: [bigint, bigint][] = []
@@ -75,6 +80,15 @@ describe('scanRegistered', () => {
 })
 
 describe('runIdentity', () => {
+  it('publishes the reason, without the RPC URL, when nothing could be read', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ident-'))
+    const client = { getChainId: async () => 5042, getBlockNumber: async () => 250n, getLogs: async () => { throw new Error('bad gateway at https://rpc.example/key123') } }
+    const r = await runIdentity({ dataDir: dir, client, fromBlock: 101n, steps: [100n], retryDelayMs: 0 })
+    expect(r).toMatchObject({ chunks: 0, behind: true })
+    const snap = JSON.parse(fs.readFileSync(path.join(dir, 'snapshots', 'identities.json'), 'utf8'))
+    expect(snap.lastError).toContain('bad gateway at <rpc>')
+    expect(snap.lastError).not.toContain('key123')
+  })
   it('checks the chain id, scans with a fake client, resumes from the saved cursor and writes identities.json', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ident-'))
     fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ jobs: {}, listings: { 1: { client: A } }, bids: {} }))

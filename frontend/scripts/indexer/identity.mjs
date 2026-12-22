@@ -81,7 +81,9 @@ export async function scanRegistered(state, { fetchRange, head, steps = IDENTITY
     for (let attempt = 0; ; attempt++) {
       try { got = await fetchRange(from, to); break } catch (err) {
         if (isRange(err) && stepIdx < steps.length - 1) { stepIdx += 1; log(`range ${from}-${to} too large, trying ${steps[stepIdx]} blocks`); got = null; break }
-        if (attempt >= 5) { failed = true; lastError = `getLogs ${from}-${to}: ${message(err).replace(/\s+/g, ' ').slice(0, 160)}`; log(lastError); got = null; break }
+        // Providers word size limits differently: an unrecognised error that is not about speed also tries a smaller range.
+        if (attempt >= 2 && !isRate(err) && stepIdx < steps.length - 1) { stepIdx += 1; log(`range ${from}-${to} keeps failing, trying ${steps[stepIdx]} blocks`); got = null; break }
+        if (attempt >= 5) { failed = true; lastError = `getLogs ${from}-${to}: ${message(err).replace(/https?:\/\/\S+/g, '<rpc>').replace(/\s+/g, ' ').slice(0, 160)}`; log(lastError); got = null; break }
         await wait(retryDelayMs ?? Math.min(1500 * 2 ** attempt, 15_000))
       }
     }
@@ -120,11 +122,11 @@ export async function runIdentity(opts = {}) {
     return logs.map(l => ({ agentId: l.args.agentId, owner: l.args.owner }))
   }
   const r = await scanRegistered(state, { fetchRange, head, steps: o.steps, budgetMs: o.budgetMs, paceMs: o.paceMs, retryDelayMs: o.retryDelayMs, log: o.log })
-  if (r.chunks === 0 && r.failed) throw new Error('no blocks could be read from any RPC; nothing was written')
-
   writeAtomic(stateFile, JSON.stringify(state) + '\n')
   const main = readJson(path.join(o.dataDir, 'state.json'))
   const snap = buildIdentities(state, collectWallets(main), o.now(), { head, behind: r.behind })
+  // The error is published (URLs stripped) because the workflow step does not fail the run.
+  if (r.lastError) snap.lastError = r.lastError
   writeAtomic(path.join(o.dataDir, 'snapshots', 'identities.json'), JSON.stringify(snap) + '\n')
   return { ...r, head: String(head), lastBlock: state.lastBlock, registered: Object.keys(state.owners).length, published: Object.keys(snap.wallets).length }
 }
