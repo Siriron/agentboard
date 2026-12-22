@@ -18,6 +18,10 @@ export const isOverview = (v: unknown): v is Overview =>
 const items = (v: unknown, ok: (x: Record<string, unknown>) => boolean): boolean =>
   isObj(v) && v.schema === SCHEMA && Array.isArray(v.items) && v.items.every(x => isObj(x) && ok(x))
 export const isJobs = (v: unknown): v is Items<JobRow> => items(v, x => isStr(x.id) && isStr(x.client) && isNum(x.status) && isAmount(x.budget))
+export const isArchive = (v: unknown): v is { total: number; pageSize: number; pages: number } => {
+  const o = v as { total?: unknown; pageSize?: unknown; pages?: unknown } | null
+  return !!o && isNum(o.total) && isNum(o.pageSize) && isNum(o.pages)
+}
 export const isListings = (v: unknown): v is Items<ListingRow> => items(v, x => isStr(x.id) && isStr(x.client) && isAmount(x.maxBudget) && isNum(x.biddingEnds) && isStr(x.title))
 export const isBids = (v: unknown): v is Items<BidRow> => items(v, x => isStr(x.listingId) && isStr(x.provider) && isAmount(x.price) && isNum(x.validUntil) && isNum(x.status))
 export const isEvents = (v: unknown): v is Items<EventRow> => items(v, x => isStr(x.key) && isStr(x.type) && isNum(x.t) && Array.isArray(x.actors))

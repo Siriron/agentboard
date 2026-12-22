@@ -296,23 +296,46 @@ export function capKeepingActive(sorted, isActive, cap) {
   return sorted.filter(x => keep.has(x))
 }
 
+function jobRow(s, listingByJob) {
+  return j => {
+    const r = s.router[j.id]
+    return {
+      id: j.id, number: j.number ?? null, client: j.client, provider: j.provider ?? null, status: j.status, budget: j.budget ?? '0',
+      toProvider: j.toProvider ?? null, fee: j.fee ?? null, providerBps: j.providerBps ?? null,
+      createdT: j.createdT ?? 0, fundedT: j.fundedT ?? null, submittedT: j.submittedT ?? null, finalT: j.finalT ?? null,
+      expiredAt: j.expiredAt ?? 0, disputed: !!r?.disputed, disputedT: r?.disputedT ?? null, contested: !!r?.contested,
+      listingId: listingByJob.get(j.id)?.id ?? null, windows: resolveTerms(s, j.id, listingByJob),
+    }
+  }
+}
+
+function listingsByJob(s) {
+  const map = new Map()
+  for (const l of Object.values(s.listings)) if (l.jobId) map.set(l.jobId, l)
+  return map
+}
+
+const isActive = j => j.status === STATUS.Open || j.status === STATUS.Funded || j.status === STATUS.Submitted
+
 export function buildJobs(s) {
-  const listingByJob = new Map()
-  for (const l of Object.values(s.listings)) if (l.jobId) listingByJob.set(l.jobId, l)
-  const sorted = Object.values(s.jobs)
-    .filter(j => j.client)
-    .sort(newestJobFirst)
-  return capKeepingActive(sorted, j => j.status === STATUS.Open || j.status === STATUS.Funded || j.status === STATUS.Submitted, MAX.jobs)
-    .map(j => {
-      const r = s.router[j.id]
-      return {
-        id: j.id, number: j.number ?? null, client: j.client, provider: j.provider ?? null, status: j.status, budget: j.budget ?? '0',
-        toProvider: j.toProvider ?? null, fee: j.fee ?? null, providerBps: j.providerBps ?? null,
-        createdT: j.createdT ?? 0, fundedT: j.fundedT ?? null, submittedT: j.submittedT ?? null, finalT: j.finalT ?? null,
-        expiredAt: j.expiredAt ?? 0, disputed: !!r?.disputed, disputedT: r?.disputedT ?? null, contested: !!r?.contested,
-        listingId: listingByJob.get(j.id)?.id ?? null, windows: resolveTerms(s, j.id, listingByJob),
-      }
-    })
+  const sorted = Object.values(s.jobs).filter(j => j.client).sort(newestJobFirst)
+  return capKeepingActive(sorted, isActive, MAX.jobs).map(jobRow(s, listingsByJob(s)))
+}
+
+export const ARCHIVE_PAGE_SIZE = 500
+
+/**
+ * Settled jobs in the order they finished, split into fixed-size pages, so earlier pages stay the same as new jobs
+ * finish. Empty until there are more settled jobs than jobs.json holds.
+ */
+export function buildArchive(s, { pageSize = ARCHIVE_PAGE_SIZE, after = MAX.jobs } = {}) {
+  const settled = Object.values(s.jobs).filter(j => j.client && !isActive(j))
+  if (settled.length <= after) return { total: 0, pageSize, pages: [] }
+  settled.sort((x, y) => ((x.finalT ?? x.expiredAt ?? 0) - (y.finalT ?? y.expiredAt ?? 0)) || (BigInt(x.id) < BigInt(y.id) ? -1 : 1))
+  const rows = settled.map(jobRow(s, listingsByJob(s)))
+  const pages = []
+  for (let i = 0; i < rows.length; i += pageSize) pages.push(rows.slice(i, i + pageSize))
+  return { total: rows.length, pageSize, pages }
 }
 
 /**
@@ -385,7 +408,10 @@ export function buildMeta(s, nowSec, extra = {}) {
 }
 
 export function buildSnapshots(s, nowSec, extra = {}) {
+  const archive = buildArchive(s)
   return {
+    'archive.json': { schema: SCHEMA_VERSION, total: archive.total, pageSize: archive.pageSize, pages: archive.pages.length },
+    ...Object.fromEntries(archive.pages.map((items, i) => [`archive-${i + 1}.json`, { schema: SCHEMA_VERSION, items }])),
     'meta.json': buildMeta(s, nowSec, extra),
     'overview.json': { schema: SCHEMA_VERSION, ...buildOverview(s, nowSec) },
     'jobs.json': { schema: SCHEMA_VERSION, items: buildJobs(s) },

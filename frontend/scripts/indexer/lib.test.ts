@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyEvents, buildAgents, buildBids, buildEvents, buildJobs, buildListings, buildOverview, buildSnapshots, capKeepingActive, MAX, decodeListingMeta, emptyState, evalConfigHash, normaliseConfig, score, tier, STATUS, FEED_LIMIT } from './lib.mjs'
+import { applyEvents, buildAgents, buildArchive, buildBids, buildEvents, buildJobs, buildListings, buildOverview, buildSnapshots, capKeepingActive, MAX, decodeListingMeta, emptyState, evalConfigHash, normaliseConfig, score, tier, STATUS, FEED_LIMIT } from './lib.mjs'
 
 const A = '0x00000000000000000000000000000000000000a1'
 const B = '0x00000000000000000000000000000000000000b2'
@@ -185,7 +185,7 @@ describe('snapshots', () => {
 
   it('produces every snapshot file with the schema version and is JSON-safe', () => {
     const snaps = buildSnapshots(s, NOW, { behind: false })
-    expect(Object.keys(snaps).sort()).toEqual(['agents.json', 'bids.json', 'events.json', 'jobs.json', 'listings.json', 'meta.json', 'overview.json'])
+    expect(Object.keys(snaps).sort()).toEqual(['agents.json', 'archive.json', 'bids.json', 'events.json', 'jobs.json', 'listings.json', 'meta.json', 'overview.json'])
     expect(() => JSON.stringify(snaps)).not.toThrow()
     expect((snaps['meta.json'] as Record<string, unknown>).behind).toBe(false)
     expect(snaps['agents.json'].schema).toBe(1)
@@ -320,5 +320,27 @@ describe('newest-first order uses creation time, not the hash id', () => {
     expect(jobs).toHaveLength(MAX.jobs)
     expect(jobs[0].number).toBe(String(total))
     expect(jobs.at(-1)!.number).toBe('4')
+  })
+})
+
+describe('buildArchive', () => {
+  const state = (n: number) => {
+    const s = emptyState({ chainId: 5042, fromBlock: 1n, addresses: {} }) as any
+    for (let i = 1; i <= n; i++) s.jobs[String(i)] = { id: String(i), client: '0xa', status: STATUS.Completed, budget: '1', finalT: 1000 + i }
+    return s
+  }
+  it('stays empty while jobs.json can hold every settled job', () => {
+    expect(buildArchive(state(3), { after: 3 })).toMatchObject({ total: 0, pages: [] })
+    expect(buildSnapshots(state(3), 0)['archive.json']).toMatchObject({ total: 0, pages: 0 })
+  })
+  it('pages settled jobs oldest first, leaving earlier pages unchanged when more finish', () => {
+    const before = buildArchive(state(5), { after: 2, pageSize: 2 })
+    expect(before.pages.map(p => p.map(j => j.id))).toEqual([['1', '2'], ['3', '4'], ['5']])
+    const later = buildArchive(state(7), { after: 2, pageSize: 2 })
+    expect(later.pages.slice(0, 2)).toEqual(before.pages.slice(0, 2))
+  })
+  it('leaves active jobs out', () => {
+    const s = state(3); s.jobs['2'].status = STATUS.Funded
+    expect(buildArchive(s, { after: 0 }).pages[0].map(j => j.id)).toEqual(['1', '3'])
   })
 })

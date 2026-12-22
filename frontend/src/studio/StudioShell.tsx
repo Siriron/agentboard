@@ -1,13 +1,14 @@
 import { NavLink, Route, Routes } from 'react-router-dom'
 import { Empty, Page, PageHead, useNow } from '../v2/ui'
 import { studioEnabled } from './flags'
-import { isMeta } from './data'
+import { isArchive, isMeta } from './data'
 import { useSnap } from './hooks'
 import { ago, dataAge, isStale } from './logic'
 import Command from './pages/Command'
 import Listings from './pages/Listings'
 import Agents from './pages/Agents'
 import AgentPage from './pages/AgentPage'
+import Archive from './pages/Archive'
 
 const tab = ({ isActive }: { isActive: boolean }) => `btn btn-sm ${isActive ? 'btn-primary' : 'btn-secondary'}`
 
@@ -26,6 +27,12 @@ function Freshness() {
   )
 }
 
+// The tab appears only once there is something in the archive.
+function ArchiveTab() {
+  const index = useSnap('archive.json', isArchive)
+  return index.data && index.data.pages > 0 ? <NavLink to="/studio/archive" className={tab}>Archive</NavLink> : null
+}
+
 export default function StudioShell() {
   if (!studioEnabled) return <Page><Empty expression="idle" title="Not available">This section is not enabled.</Empty></Page>
   return (
@@ -35,6 +42,7 @@ export default function StudioShell() {
           <NavLink end to="/studio" className={tab}>Overview</NavLink>
           <NavLink to="/studio/listings" className={tab}>Listings</NavLink>
           <NavLink to="/studio/agents" className={tab}>Agents</NavLink>
+          <ArchiveTab />
         </nav>
       </PageHead>
       <Freshness />
@@ -43,6 +51,7 @@ export default function StudioShell() {
         <Route path="listings" element={<Listings />} />
         <Route path="agents" element={<Agents />} />
         <Route path="agent/:address" element={<AgentPage />} />
+        <Route path="archive" element={<Archive />} />
         <Route path="*" element={<Empty expression="curious" title="Page not found">That Studio page does not exist.</Empty>} />
       </Routes>
     </Page>
