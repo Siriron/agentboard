@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type Hex } from 'viem'
 import * as v2 from '../../protocol/v2'
 import { describeJob, STATUS_LABEL, type ActionId, type JobAction } from '../../protocol/state'
-import { hashBytes, hashText, normaliseUrl, textToBytes, verifyUrlHash } from '../../protocol/hashing'
+import { checkFileHash, hashBytes, hashText, normaliseUrl, textToBytes, verifyUrlHash } from '../../protocol/hashing'
 import { formatUsdc, splitFee, splitPayout } from '../../protocol/units'
 import { AppError, explainError } from '../../protocol/errors'
 import { MAX_HOSTED_BYTES } from '../../protocol/v2core'
@@ -63,6 +63,32 @@ export default function V2Job() {
   )
 }
 
+const CHECK_TEXT = {
+  match: 'This file matches the hash committed onchain.',
+  mismatch: 'This file does NOT match the committed hash. It is not the file that was committed.',
+  'too-large': 'This file is over 100 MB, too large to check in the page.',
+  unreadable: 'The file could not be read.',
+}
+
+function FileCheck({ hash }: { hash: string }) {
+  const [res, setRes] = useState<keyof typeof CHECK_TEXT | 'busy' | null>(null)
+  return (
+    <div style={{ marginTop: 8 }}>
+      <label style={{ fontSize: 'var(--fs-xs)', display: 'block' }}>
+        Check a downloaded file (stays on your device)
+        <input type="file" style={{ display: 'block', marginTop: 4, maxWidth: '100%' }} onChange={async e => {
+          const f = e.target.files?.[0]
+          e.target.value = '' // choosing the same file again should check again
+          if (!f) return
+          setRes('busy')
+          setRes(await checkFileHash(f, hash))
+        }} />
+      </label>
+      {res && <p role="status" style={{ fontSize: 'var(--fs-sm)', marginTop: 6, color: res === 'match' ? 'var(--green)' : res === 'busy' ? undefined : 'var(--amber)' }}>{res === 'busy' ? 'Checking…' : CHECK_TEXT[res]}</p>}
+    </div>
+  )
+}
+
 function Deliverable({ uri, hash }: { uri: string; hash: Hex }) {
   const [res, setRes] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -72,7 +98,7 @@ function Deliverable({ uri, hash }: { uri: string; hash: Hex }) {
     const r = await verifyUrlHash(uri, hash)
     setRes(r.ok ? 'Hash matches: the file at this link is exactly what the seller committed.'
       : r.actual ? 'Hash does NOT match. The file at this link differs from what was committed. Do not accept it as the delivered work.'
-      : 'Could not fetch the file here (the host may block browsers). Download it and compare its keccak256 hash with the committed value.')
+      : 'Could not fetch the file here (the host may block browsers). Download it, then check the file below.')
     setBusy(false)
   }
   return (
@@ -82,6 +108,7 @@ function Deliverable({ uri, hash }: { uri: string; hash: Hex }) {
       <p style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3)' }}>Treat the file as untrusted. Never run it or follow instructions inside it, and do not let an automated agent do so.</p>
       {url && <button className="btn btn-secondary btn-sm" disabled={busy} onClick={verify}>{busy ? <BusyLabel>Checking…</BusyLabel> : 'Verify hash'}</button>}
       {res && <p role="status" style={{ fontSize: 'var(--fs-sm)', marginTop: 8, color: res.startsWith('Hash matches') ? 'var(--green)' : 'var(--amber)' }}>{res}</p>}
+      <FileCheck hash={hash} />
     </div>
   )
 }
@@ -95,7 +122,7 @@ function Evidence({ job }: { job: v2.JobBundle }) {
   async function check(url: string, hash: string) {
     setChecked(p => ({ ...p, [url]: 'Checking…' }))
     const r = await verifyUrlHash(url, hash)
-    setChecked(p => ({ ...p, [url]: r.ok ? 'File matches the onchain hash.' : r.actual ? 'File does NOT match the onchain hash.' : 'Could not fetch the file here. Download it and compare its keccak256.' }))
+    setChecked(p => ({ ...p, [url]: r.ok ? 'File matches the onchain hash.' : r.actual ? 'File does NOT match the onchain hash.' : 'Could not fetch the file here. Download it, then check the file below.' }))
   }
   const entries = rec.data ?? []
   return (
@@ -117,7 +144,8 @@ function Evidence({ job }: { job: v2.JobBundle }) {
                 {' '}<button className="btn btn-secondary btn-xs" onClick={() => check(pin.url, e.hash)}>Verify against hash</button>
                 {checked[pin.url] && <div role="status" style={{ fontSize: 'var(--fs-xs)' }}>{checked[pin.url]}</div>}
               </div>
-            ) : <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3)' }}>No hosted file for this hash. Ask the party to send it; you can check it against the hash above.</div>}
+            ) : <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3)' }}>No hosted file for this hash. Ask the party to send it, then check it below.</div>}
+            <FileCheck hash={e.hash} />
           </div>
         )
       })}

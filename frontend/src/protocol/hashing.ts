@@ -6,6 +6,19 @@ export async function hashFile(file: File): Promise<Hex> {
   return keccak256(buf)
 }
 
+/** Largest file checked in the page: the whole file is read into memory, which phones handle poorly beyond this. */
+export const MAX_CHECK_BYTES = 100 * 1024 * 1024
+
+/** Compare a file on this device with a committed hash. The file is read locally and never uploaded. */
+export async function checkFileHash(file: File, expected: string): Promise<'match' | 'mismatch' | 'too-large' | 'unreadable'> {
+  if (file.size > MAX_CHECK_BYTES) return 'too-large'
+  try {
+    return (await hashFile(file)).toLowerCase() === expected.toLowerCase() ? 'match' : 'mismatch'
+  } catch {
+    return 'unreadable'
+  }
+}
+
 /** keccak256 of UTF-8 text with line endings normalised. Used for spec and evidence text. */
 export function textToBytes(text: string): Uint8Array {
   return toBytes(String(text).replace(/\r\n/g, '\n').trim())
