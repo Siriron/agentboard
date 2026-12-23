@@ -301,7 +301,7 @@ function jobRow(s, listingByJob) {
     const r = s.router[j.id]
     return {
       id: j.id, number: j.number ?? null, client: j.client, provider: j.provider ?? null, status: j.status, budget: j.budget ?? '0',
-      toProvider: j.toProvider ?? null, fee: j.fee ?? null, providerBps: j.providerBps ?? null,
+      toProvider: j.toProvider ?? null, refunded: j.refunded ?? null, fee: j.fee ?? null, providerBps: j.providerBps ?? null,
       createdT: j.createdT ?? 0, fundedT: j.fundedT ?? null, submittedT: j.submittedT ?? null, finalT: j.finalT ?? null,
       expiredAt: j.expiredAt ?? 0, disputed: !!r?.disputed, disputedT: r?.disputedT ?? null, contested: !!r?.contested,
       listingId: listingByJob.get(j.id)?.id ?? null, windows: resolveTerms(s, j.id, listingByJob),

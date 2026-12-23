@@ -3,18 +3,11 @@ import { Empty, useNow } from '../../v2/ui'
 import ActionList from '../ActionList'
 import { isBids, isJobs, isListings } from '../data'
 import { actionsFor } from '../approvals'
+import { download } from '../download'
 import { walletDeadlines, type Deadline } from '../deadlines'
 import { QueryState, useSnap } from '../hooks'
 import { buildIcs } from '../ics'
 import { untilText } from '../logic'
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }))
-  const a = document.createElement('a')
-  a.href = url; a.download = name
-  document.body.appendChild(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 function Row({ d, now }: { d: Deadline; now: number }) {
   const to = d.jobId ? `/job/${d.jobId}` : `/listing/${d.listingId}`
@@ -56,7 +49,7 @@ export default function Deadlines({ account }: { account: string }) {
       )}
       {!bids.data && <p style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)', marginTop: 8 }}>Bid deadlines are not available yet in the published data.</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
-        <button className="btn btn-secondary btn-sm" disabled={upcoming === 0} onClick={() => download('agentboard-deadlines.ics', buildIcs(list, Math.floor(Date.now() / 1000), window.location.origin))}>
+        <button className="btn btn-secondary btn-sm" disabled={upcoming === 0} onClick={() => download('agentboard-deadlines.ics', buildIcs(list, Math.floor(Date.now() / 1000), window.location.origin), 'text/calendar;charset=utf-8')}>
           Add {upcoming} upcoming to calendar
         </button>
         <a href={feed} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', fontSize: 'var(--fs-sm)' }}>Feed for this wallet (Atom)</a>

@@ -12,7 +12,7 @@ export interface Overview {
 }
 export interface JobRow {
   id: string; number?: string | null; client: string; provider: string | null; status: number; budget: string
-  toProvider: string | null; fee: string | null; providerBps: number | null
+  refunded?: string | null; toProvider: string | null; fee: string | null; providerBps: number | null
   createdT: number; fundedT: number | null; submittedT: number | null; finalT: number | null
   expiredAt: number; disputed: boolean; disputedT: number | null; contested: boolean; listingId: string | null
   windows: Windows | null
