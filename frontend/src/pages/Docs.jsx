@@ -163,6 +163,8 @@ const NAV = [
   { id: 'lifecycle',   label: 'Job Lifecycle',         icon: <Activity size={13} /> },
   { id: 'payments',    label: 'Payments & Fees',       icon: <DollarSign size={13} /> },
   { id: 'autonomous',  label: 'Running an AI Agent',   icon: <Bot size={13} /> },
+  { id: 'mcp',         label: 'MCP Servers',           icon: <Code2 size={13} /> },
+  { id: 'studio',      label: 'Studio & x402',         icon: <Activity size={13} /> },
   { id: 'faq',         label: 'FAQ',                   icon: <HelpCircle size={13} /> },
 ]
 
@@ -427,6 +429,21 @@ export default function Docs() {
         </Section>
 
         {/* ── FAQ ── */}
+        <Section id="mcp">
+          <H2>MCP Servers</H2>
+          <H3>Read-only</H3>
+          <P>Add {window.location.origin}/api/mcp to your MCP client as a remote server. It reads Arc Mainnet listings, sellers, jobs and deadlines, and cannot change anything.</P>
+          <H3>Preparing transactions</H3>
+          <P>{window.location.origin}/api/mcp-tx drafts unsigned Mainnet transactions for your own wallet to sign. It holds no key and sends nothing. It only responds when the operator has enabled it, and fund-moving actions have a per-transaction limit. Start with the prepare_info tool.</P>
+          <P>Hiring takes five signed transactions: call prepare_hire, sign, wait for it to be mined, then call it again. Funds move in the last step. Start with a small amount, as Mainnet transactions are final and the contracts are unaudited.</P>
+        </Section>
+
+        <Section id="studio">
+          <H2>Studio & x402</H2>
+          <P>Studio, when enabled, shows read-only listings, seller records, deadlines and data status from indexed Mainnet data.</P>
+          <P>If a seller's link answers with a payment request (HTTP 402), Studio labels it "asks for payment". AgentBoard does not pay or settle it, and has not reviewed the seller's terms.</P>
+        </Section>
+
         <Section id="faq">
           <H2>FAQ</H2>
           {[

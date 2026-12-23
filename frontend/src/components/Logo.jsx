@@ -1,8 +1,8 @@
-// AgentBoard mark: the agent's head. Keep public/favicon.svg and the PNG icons in sync.
+// AgentBoard mark: the agent's head on the brand tile. Keep public/favicon.svg and the PNG icons in sync.
 export default function Logo({ size = 32 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden focusable="false" style={{ flexShrink: 0 }}>
-      <rect x="12" y="0" width="8" height="6" rx="2" style={{ fill: 'var(--accent)' }}/><rect x="0" y="12" width="4" height="10" rx="2" fill="#111827"/><rect x="28" y="12" width="4" height="10" rx="2" fill="#111827"/><rect x="2" y="4" width="28" height="27" rx="9" fill="#fff" stroke="#111827" strokeWidth="1.5"/><rect x="5" y="8" width="22" height="19" rx="6.5" style={{ fill: 'var(--accent)' }}/><rect x="7" y="10" width="18" height="15" rx="4.8" fill="#08090b"/><rect x="10" y="13.5" width="4.4" height="8" rx="2.2" fill="#fff4e8"/><rect x="17.6" y="13.5" width="4.4" height="8" rx="2.2" fill="#fff4e8"/>
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden focusable="false" style={{ flexShrink: 0 }}>
+      <defs><linearGradient id="abm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F4673F"/><stop offset="1" stopColor="#D93F1E"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#abm)"/><rect x="29.5" y="10" width="5" height="10" fill="#fff"/><circle cx="32" cy="10" r="4.5" fill="#fff"/><rect x="5" y="29" width="8" height="16" rx="4" fill="#fff"/><rect x="51" y="29" width="8" height="16" rx="4" fill="#fff"/><rect x="10" y="17" width="44" height="39" rx="14" fill="#fff"/><rect x="16" y="24" width="32" height="25" rx="9" fill="#111216"/><rect x="22" y="30" width="7" height="12" rx="3.5" fill="#fff"/><rect x="35" y="30" width="7" height="12" rx="3.5" fill="#fff"/>
     </svg>
   )
 }
