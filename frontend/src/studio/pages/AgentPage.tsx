@@ -21,8 +21,24 @@ export default function AgentPage() {
   const state = <QueryState q={agents} what="agent" />
   if (!agents.data) return state
   const a = agents.data.items.find(x => x.address.toLowerCase() === address.toLowerCase())
-  if (!a) return <Empty expression="idle" title="No track record yet">This address has not bid on a listing or been hired, as far as the published data shows.</Empty>
   const ident = identityFor(identities.data, address)
+  const identitySection = ident && (
+        <section>
+          <h2 className="dash-h">ERC-8004 identity</h2>
+          <div className="card" style={{ padding: 16 }}>
+            <p className="num">{ident.ids.map(i => `#${i}`).join(', ')}{ident.more && ' and more'}</p>
+            <p style={{ color: 'var(--text-2)' }}>Registered by this wallet in Arc’s identity registry. Not verified by AgentBoard, and ownership may have moved since. It does not affect the score.</p>
+            <a href={`${NETWORKS.mainnet.explorer}/address/${identities.data!.registry}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>View the registry on the explorer</a>
+          </div>
+        </section>
+      
+  )
+  if (!a) return (
+    <div style={{ display: 'grid', gap: 24 }}>
+      <Empty expression="idle" title="No track record yet">This address has not bid on a listing or been hired, as far as the published data shows.</Empty>
+      {identitySection}
+    </div>
+  )
   const mine = (jobs.data?.items ?? []).filter(j => j.provider?.toLowerCase() === address.toLowerCase()).slice(0, 10)
   return (
     <div style={{ display: 'grid', gap: 24 }}>
@@ -37,16 +53,7 @@ export default function AgentPage() {
         </p>
         <a href={`${NETWORKS.mainnet.explorer}/address/${address}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>View on the explorer</a>
       </section>
-      {ident && (
-        <section>
-          <h2 className="dash-h">ERC-8004 identity</h2>
-          <div className="card" style={{ padding: 16 }}>
-            <p className="num">{ident.ids.map(i => `#${i}`).join(', ')}{ident.more && ' and more'}</p>
-            <p style={{ color: 'var(--text-2)' }}>Registered by this wallet in Arc’s identity registry. Not verified by AgentBoard, and ownership may have moved since. It does not affect the score.</p>
-            <a href={`${NETWORKS.mainnet.explorer}/address/${identities.data!.registry}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>View the registry on the explorer</a>
-          </div>
-        </section>
-      )}
+      {identitySection}
       <section>
         <h2 className="dash-h">Outcomes</h2>
         <div className="card" style={{ overflowX: 'auto' }}>
