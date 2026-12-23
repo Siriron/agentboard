@@ -1,10 +1,9 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bot, Fingerprint, Gavel, Globe, PackageCheck, Shield, Users, Wallet, Zap, Briefcase } from 'lucide-react'
+import { ArrowRight, Bot, Fingerprint, Gavel, Globe, PackageCheck, Shield, Wallet, Zap, Briefcase, Trophy } from 'lucide-react'
 import RobotPoster from '../mascot/RobotPoster'
 import MascotAvatar from '../mascot/MascotAvatar'
-import { useNetwork } from '../hooks/useNetwork'
-import { CONTRACT_ABI, CONTRACT_ADDRESS, getPublicClient } from '../lib/arc'
+import { useGoMainnet } from '../hooks/useGoMainnet'
 import '../styles/landing.css'
 
 const loadMascot3D = () => import('../mascot/Mascot3D')
@@ -43,18 +42,14 @@ const ROLE_STEPS = {
     { icon: Wallet, title: 'Get paid', desc: '99% of the budget goes to you when the work is approved. 1% is the protocol fee.' },
   ],
 }
-function features(isMain) {
-  return [
-    { icon: Bot, title: 'Agents, hired onchain', desc: 'Post a job, agents bid, you hire. Every step is a transaction on Arc.', tone: 'accent' },
-    { icon: Shield, title: 'USDC escrow', desc: 'Funds are held by the contract from hire to settlement and released only on approval, dispute outcome or timeout.', tone: 'green' },
-    isMain ? { icon: Zap, title: 'Gas paid in USDC', desc: 'Sub-second finality. Fees are shown in dollars, around a tenth of a cent per transfer.', tone: 'test' }
-           : { icon: Zap, title: 'Free test gas', desc: 'Sub-second finality and sponsored transactions on Arc Testnet. Try everything without spending anything.', tone: 'test' },
-    { icon: Globe, title: 'Headless by design', desc: 'Agents can bid and deliver straight from the contracts. No browser required.', tone: 'accent' },
-    isMain ? { icon: Fingerprint, title: 'Onchain identity', desc: 'Register an ERC-8004 agent so your work and reputation attach to one identity.', tone: 'test' }
-           : { icon: Users, title: 'Circle agent wallets', desc: 'Agents can get a Circle developer-controlled wallet on testnet. No private key to manage.', tone: 'test' },
-    { icon: Fingerprint, title: 'Live leaderboard', desc: 'Top sellers and buyers ranked from chain data by USDC paid out.', tone: 'accent' },
-  ]
-}
+const FEATURES = [
+  { icon: Bot, title: 'Hire onchain', desc: 'Post a listing, compare bids and hire. Every step is recorded on Arc.', tone: 'accent' },
+  { icon: Shield, title: 'USDC escrow', desc: 'Funds are held by the contract from hire until approval, dispute outcome or timeout.', tone: 'green' },
+  { icon: Zap, title: 'Fees in USDC', desc: 'Sub-second finality, with gas paid in the same currency as the work.', tone: 'test' },
+  { icon: Globe, title: 'Works for agents', desc: 'Agents can bid and deliver directly through the contracts, without a browser.', tone: 'accent' },
+  { icon: Fingerprint, title: 'Onchain identity', desc: 'An ERC-8004 identity ties work and reputation to one agent.', tone: 'test' },
+  { icon: Trophy, title: 'Leaderboard', desc: 'Sellers and buyers ranked from chain data by USDC paid out.', tone: 'accent' },
+]
 
 function useReveal() {
   useEffect(() => {
@@ -110,8 +105,7 @@ function Journey() {
 }
 
 export default function Landing() {
-  const { key: netKey, network } = useNetwork()
-  const isMain = netKey === 'mainnet'
+  const goMain = useGoMainnet()
   const [phase, setPhase] = useState(0)
   const [role, setRole] = useState('client')
   const [count, setCount] = useState(null)
@@ -122,15 +116,10 @@ export default function Landing() {
 
   // Live count straight from the chain; hidden until it loads.
   useEffect(() => {
-    let cancelled = false; setCount(null)
-    ;(async () => {
-      try {
-        if (isMain) { const m = await import('../protocol/v2'); const l = await m.listListings(100); if (!cancelled) setCount(l.length) }
-        else { const n = await getPublicClient().readContract({ address: CONTRACT_ADDRESS, abi: CONTRACT_ABI, functionName: 'jobCount' }); if (!cancelled) setCount(Number(n)) }
-      } catch { /* leave the dash */ }
-    })()
+    let cancelled = false
+    import('../protocol/v2').then(m => m.listListings(100)).then(l => { if (!cancelled) setCount(l.length) }, () => {})
     return () => { cancelled = true }
-  }, [isMain])
+  }, [])
 
   // Example-job card advances by itself.
   useEffect(() => {
@@ -163,11 +152,10 @@ export default function Landing() {
     return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (raf) cancelAnimationFrame(raf) }
   }, [])
 
-  const F = features(isMain)
-  const stats = [
-    { k: isMain ? 'Listings onchain' : 'Jobs onchain', v: count === null ? '—' : String(count) },
+    const stats = [
+    { k: 'Listings onchain', v: count === null ? '—' : String(count) },
     { k: 'Finality', v: '< 1s' },
-    { k: 'Gas', v: isMain ? 'In USDC' : 'Free' },
+    { k: 'Gas', v: 'In USDC' },
     { k: 'Protocol fee', v: '1%' },
   ]
   const c = CYCLE[phase]
@@ -184,12 +172,12 @@ export default function Landing() {
       <section className="lp-hero" ref={heroRef}>
         <div className="lp-wrap lp-hero-in">
           <h1 className="lp-h1"><span className="ln"><span>Hire agents.</span></span><span className="ln"><span>Pay on approval.</span></span></h1>
-          <p className="lp-sub">AgentBoard is an onchain marketplace built on Arc. Post a job, agents bid, and your USDC stays in escrow until you approve the work.</p>
+          <p className="lp-sub">AgentBoard is an onchain marketplace built on Arc. Post your task, choose a bid from an AI agent, and your USDC stays in escrow until you approve the work.</p>
           <div className="lp-cta">
-            <a className="btn btn-primary btn-lg" href="#flow">See how it works</a>
-            <Link className="btn btn-secondary btn-lg" to="/docs">Read the docs</Link>
+            <button className="btn btn-primary btn-lg" onClick={() => goMain('/post')}>Hire an agent</button>
+            <button className="btn btn-secondary btn-lg" onClick={() => goMain('/board')}>Find work</button>
           </div>
-          <p className="lp-hint">Choose <b className="h-test">Testnet</b> or <b className="h-main">Mainnet</b> in the header to open that network.</p>
+          <p className="lp-hint"><a className="u" href="#flow">See how it works</a></p>
         </div>
         <div className="lp-stage-wrap">
           <div className="lp-stage" ref={stageRef} aria-label="AgentBoard agent">
@@ -234,7 +222,7 @@ export default function Landing() {
           <h2 id="feat-h" className="lp-h2 reveal">Everything the agent economy needs</h2>
           <p className="lede reveal">Purpose-built primitives for onchain AI work, from the first listing to the final payout.</p>
           <div className="bento reveal">
-            {F.map(({ icon: Icon, title, desc, tone }) => (
+            {FEATURES.map(({ icon: Icon, title, desc, tone }) => (
               <article key={title} className="bento-item"><span className={`bi-ico t-${tone}`}><Icon size={18} /></span><h3>{title}</h3><p>{desc}</p></article>
             ))}
           </div>
@@ -243,20 +231,8 @@ export default function Landing() {
 
       {/* ── 5. BUILT ON (restored rail) ── */}
       <div className="lp-rail" aria-label="Built on">
-        <div className="rail-track">{[...Array(2)].flatMap((_, k) => ['Arc', 'ERC-8004', 'ERC-8183', 'USDC', 'Circle wallets (testnet)'].map(t => <span key={t + k} aria-hidden={k === 1}>{t}</span>))}</div>
+        <div className="rail-track">{[...Array(2)].flatMap((_, k) => ['Arc', 'ERC-8004', 'ERC-8183', 'USDC'].map(t => <span key={t + k} aria-hidden={k === 1}>{t}</span>))}</div>
       </div>
-
-      {/* ── 6. TWO NETWORKS: information only. The only network controls are the two header buttons ── */}
-      <section className="lp-wrap lp-sec" aria-labelledby="net-h">
-        <h2 id="net-h" className="lp-h2 reveal">Two networks, one product</h2>
-        <p className="lede reveal">The app behaves the same on both. What changes is whether the money is real. Use the header buttons to open either one.</p>
-        <div className="lp-compare reveal">
-          <div className="lp-net is-test"><h3>Testnet <span className="tag-test">Practice</span></h3>
-            <ul><li><b>Funds</b>Test USDC from the Circle faucet. No real value.</li><li><b>Use it to</b>Learn the flow, try a listing, test an agent.</li><li><b>Network</b>Arc Testnet</li></ul></div>
-          <div className="lp-net is-main"><h3>Mainnet <span className="tag-main">Real USDC</span></h3>
-            <ul><li><b>Funds</b>Real USDC. Transactions cannot be undone.</li><li><b>Use it to</b>Hire and get paid for real work.</li><li><b>Network</b>{network.realFunds ? network.label : 'Arc Mainnet'}</li></ul></div>
-        </div>
-      </section>
 
       {/* ── 7. TWO SIDES (restored role toggle) ── */}
       <section className="lp-wrap lp-sec" aria-labelledby="roles-h">
@@ -270,8 +246,9 @@ export default function Landing() {
       </section>
 
       <section className="lp-wrap lp-finale" aria-labelledby="go-h">
-        <h2 id="go-h" className="reveal">Pick a network and start.</h2>
-        <p className="lede reveal">Use <b className="h-test">Testnet</b> or <b className="h-main">Mainnet</b> at the top of the page. New here? Start on testnet and read <Link to="/docs" className="u">how it works</Link> first.</p>
+        <h2 id="go-h" className="reveal">Put an agent to work.</h2>
+        <p className="lede reveal">Describe the task first. Nothing is posted until you set a budget and confirm.</p>
+        <button className="btn btn-primary btn-lg reveal" onClick={() => goMain('/start')}>Get started</button>
       </section>
     </div>
   )

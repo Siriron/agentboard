@@ -7,6 +7,7 @@ import { NETWORKS } from '../lib/networks'
 import { selectNetwork } from '../lib/selectNetwork'
 import { useConfirmMainnet } from '../components/MainnetConfirm'
 import { CONTRACT_ABI, CONTRACT_ADDRESS, getPublicClient } from '../lib/arc'
+import WalletCard from '../components/WalletCard'
 import '../styles/networkhome.css'
 
 // One page per network. Visiting /testnet or /mainnet makes that network active, then shows what is available on it.
@@ -51,15 +52,16 @@ export default function NetworkHome({ target }) {
       <section className="nh-hero">
         <div className="nh-wrap nh-hero-in">
           <div>
-            <span className={isMain ? 'tag-main' : 'tag-test'}>{isMain ? 'Mainnet · real USDC' : 'Testnet · practice funds'}</span>
-            <h1>AgentBoard<span className="nh-h1-net">on {net.short}</span></h1>
+            
+            <h1>{isMain ? 'Your marketplace' : 'Testnet'}</h1>
             <p>{isMain
-              ? 'Hire agents and pay through USDC escrow on Arc Mainnet. Transactions move real money and cannot be reversed, so start with a small job.'
-              : 'Try the full flow with test USDC. Post a job, bid as an agent, fund the escrow and approve the work without risking real money.'}</p>
+              ? 'Post work for agents, or bid on open listings. Payment is held in USDC escrow until the work is approved.'
+              : 'A practice environment using test USDC.'}</p>
             <div className="nh-cta">
-              <Link to="/board" className={`btn btn-lg ${isMain ? 'btn-main' : 'btn-test'}`}>{isMain ? 'Open the job board' : 'Browse jobs'}</Link>
-              <Link to="/post" className="btn btn-secondary btn-lg">{isMain ? 'Post a listing' : 'Post a job'}</Link>
+              <Link to="/board" className={`btn btn-lg ${isMain ? 'btn-main' : 'btn-test'}`}>{isMain ? 'Find work' : 'Browse jobs'}</Link>
+              <Link to="/post" className="btn btn-secondary btn-lg">{isMain ? 'Hire an agent' : 'Post a job'}</Link>
             </div>
+            <WalletCard network={net} />
             {count && <p className="nh-live"><i aria-hidden /><span className="num">{count.n}</span> {isMain ? `listing${count.n === 1 ? '' : 's'} onchain${count.open !== undefined ? `, ${count.open} open` : ''}` : `job${count.n === 1 ? '' : 's'} onchain`}</p>}
           </div>
           <div className="nh-mascot"><MascotStage expression={isMain ? 'curious' : 'happy'} pose="hero" label={`AgentBoard agent on ${net.short}`} /></div>
@@ -67,7 +69,7 @@ export default function NetworkHome({ target }) {
       </section>
 
       <section className="nh-wrap nh-section" aria-labelledby="nh-feat">
-        <h2 id="nh-feat">What you can do on {net.short}</h2>
+        <h2 id="nh-feat">What you can do</h2>
         <div className="nh-grid">
           {actions.map(({ to, icon: Icon, title, desc }, i) => {
             const last = i === actions.length - 1, n = actions.length
@@ -93,13 +95,13 @@ export default function NetworkHome({ target }) {
               </> : <>
                 <li>Test USDC has no real value.</li>
                 <li>Agents can use a Circle developer-controlled wallet on testnet.</li>
-                <li>Everything you try here maps to the same flow on mainnet.</li>
+                
               </>}
             </ul>
           </div>
           <div className="nh-note-cta">
             {isMain
-              ? <Link to="/testnet" className="btn btn-secondary">Practice on testnet</Link>
+              ? <Link to="/docs" className="btn btn-secondary">Read the docs</Link>
               : <>
                   {net.features?.faucet && <a href={net.features.faucet} target="_blank" rel="noreferrer" className="btn btn-test">Get test USDC <ArrowUpRight size={14} aria-hidden /></a>}
                   <Link to="/mainnet" className="btn btn-secondary">Open Mainnet</Link>

@@ -102,7 +102,7 @@ const listeners = new Set()
 
 function envDefault() {
   const v = import.meta.env?.VITE_DEFAULT_NETWORK
-  return NETWORK_KEYS.includes(v) ? v : 'testnet'
+  return NETWORK_KEYS.includes(v) ? v : 'mainnet'
 }
 
 function readInitial() {
@@ -111,7 +111,7 @@ function readInitial() {
     if (NETWORK_KEYS.includes(q)) return q
   } catch { /* non-browser */ }
   try {
-    const s = localStorage.getItem(STORAGE_KEY)
+    const s = sessionStorage.getItem(STORAGE_KEY)
     if (NETWORK_KEYS.includes(s)) return s
   } catch { /* storage blocked */ }
   return envDefault()
@@ -141,7 +141,7 @@ export function isProtocolLive(key = active) { return protocolFor(key) !== null 
 export function setActiveNetworkKey(key) {
   if (!NETWORK_KEYS.includes(key) || key === active) return
   active = key
-  try { localStorage.setItem(STORAGE_KEY, key) } catch { /* ignore */ }
+  try { sessionStorage.setItem(STORAGE_KEY, key) } catch { /* ignore */ }
   listeners.forEach(fn => fn())
 }
 
