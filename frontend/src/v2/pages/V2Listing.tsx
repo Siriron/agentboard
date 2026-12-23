@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Select from '../../components/Select'
+import BidderRecord from '../../studio/BidderRecord'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toHex, type Address } from 'viem'
@@ -112,6 +113,7 @@ function BidCard({ bid, listing, params, now, isOwner, me, onDone }: { bid: Bid;
         <strong>{formatUsdc(bid.price)} USDC</strong><span className="badge">{label}</span>
       </div>
       <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>by {short(bid.provider)}{mine && ' (you)'} · valid until {new Date(Number(bid.validUntil) * 1000).toLocaleDateString()}</div>
+      <BidderRecord address={bid.provider} />
       {bid.proposal && <p style={{ whiteSpace: 'pre-wrap', fontSize: 'var(--fs-md)' }}>{bid.proposal}</p>}
       {bid.config ? <TermsSummary c={bid.config} /> : <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--red)' }}>Evaluation terms could not be verified against the bid&apos;s onchain hash. Hiring is disabled.</div>}
       {outOfLimits && active && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--red)' }}>This price is outside the current launch limits ({formatUsdc(params!.minBudget)} to {formatUsdc(params!.maxBudget)} USDC), so it cannot be funded.</div>}
