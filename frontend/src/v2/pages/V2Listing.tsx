@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Select from '../../components/Select'
+import BidCompare from '../../studio/BidCompare'
 import BidderRecord from '../../studio/BidderRecord'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -59,6 +60,7 @@ export default function V2Listing() {
       <h2 style={{ fontSize: 'var(--fs-lg)', margin: '22px 0 10px' }}>Bids ({bids.length})</h2>
       {bids.length === 0 && <Empty>No bids yet.</Empty>}
       <div style={{ display: 'grid', gap: 12 }}>
+        <BidCompare now={now} bids={bids.map(b => ({ id: b.id, provider: b.provider, price: b.price, validUntil: b.validUntil, active: b.status === BidStatus.Active }))} />
         {bids.map(b => <BidCard key={b.id} bid={b} listing={listing} params={params.data} now={now} isOwner={isOwner} me={me} onDone={() => q.refetch()} />)}
       </div>
 
