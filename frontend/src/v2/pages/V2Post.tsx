@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { isAddress } from 'viem'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import Select, { categoryLabel } from '../../components/Select'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createListing, Limits, readParams } from '../../protocol/v2'
@@ -13,7 +13,10 @@ export default function V2Post() {
   const w = useV2Wallet()
   const qc = useQueryClient()
   const params = useQuery({ queryKey: ['v2', 'params'], queryFn: readParams })
-  const [f, setF] = useState({ title: '', description: '', maxBudget: '', days: '14', invitee: '', category: 'Other' })
+  // Text typed on the Start page; the person still reviews and confirms everything here.
+  const state = useLocation().state as { draft?: unknown } | null
+  const draft = typeof state?.draft === 'string' ? state.draft.slice(0, 1000) : ''
+  const [f, setF] = useState(() => ({ title: '', description: draft, maxBudget: '', days: '14', invitee: '', category: 'Other' }))
   const [confirm, setConfirm] = useState(false)
   const act = useAction(() => { qc.invalidateQueries({ queryKey: ['v2', 'listings'] }) })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(p => ({ ...p, [k]: e.target.value }))

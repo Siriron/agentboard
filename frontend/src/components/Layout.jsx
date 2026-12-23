@@ -112,6 +112,7 @@ export default function Layout() {
   }, [netKey, protocolLive])
 
   const allNavLinks = [
+    { to: '/start', label: 'Start' },
     { to: '/board', label: 'Board', badge: jobCount > 0 ? jobCount : null },
     { to: '/post', label: 'Post Job' },
     { to: '/agent-wallet', label: 'Agent Wallet' },
@@ -125,7 +126,7 @@ export default function Layout() {
   const navLinks = (network.features.circleAgentWallets ? allNavLinks : allNavLinks.filter(l => l.to !== '/agent-wallet'))
     .map(l => (netKey === 'mainnet' && l.to === '/post' ? { ...l, label: 'Post Listing' } : l))
 
-  const NAV_ICONS = { '/board': LayoutList, '/post': FilePlus2, '/agent-wallet': Bot, '/leaderboard': Trophy, '/dashboard': LayoutDashboard, '/register': Fingerprint, '/docs': BookOpen, '/studio': LayoutDashboard }
+  const NAV_ICONS = { '/start': Bot, '/board': LayoutList, '/post': FilePlus2, '/agent-wallet': Bot, '/leaderboard': Trophy, '/dashboard': LayoutDashboard, '/register': Fingerprint, '/docs': BookOpen, '/studio': LayoutDashboard }
   const isTestnet = netKey === 'testnet'
   const copyAddress = () => { try { navigator.clipboard?.writeText(activeAddress) } catch { /* clipboard blocked */ } setMenuOpen(false) }
   const navStyle = ({ isActive }) => ({

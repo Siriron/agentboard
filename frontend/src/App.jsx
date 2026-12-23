@@ -17,6 +17,7 @@ import MainnetGate from './components/MainnetGate'
 import ProtocolSwitch from './components/ProtocolSwitch'
 import { studioEnabled } from './studio/flags'
 
+const Start = lazy(() => import('./start/Start'))
 const V2Board = lazy(() => import('./v2/pages/V2Board'))
 const V2Post = lazy(() => import('./v2/pages/V2Post'))
 const V2Listing = lazy(() => import('./v2/pages/V2Listing'))
@@ -33,6 +34,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Layout />}>
         <Route index element={<Landing />} />
+        <Route path="start" element={<Start />} />
         <Route path="testnet" element={<NetworkHome target="testnet" />} />
         <Route path="mainnet" element={<NetworkHome target="mainnet" />} />
         <Route path="board" element={<ProtocolSwitch feature="The job board" v1={<Board />} v2={<V2Board />} />} />
