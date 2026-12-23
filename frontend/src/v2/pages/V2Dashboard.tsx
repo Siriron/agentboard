@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import WaitingOnYou from '../../studio/WaitingOnYou'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toHex, type Address } from 'viem'
 import { getDashboard, withdrawClaimable, ListingStatus } from '../../protocol/v2'
@@ -32,6 +33,7 @@ export default function V2Dashboard() {
   return (
     <Page>
       <PageHead title="My activity" lede="Everything tied to this wallet, read from the chain." />
+      <WaitingOnYou account={me} />
       {q.isPending && <Loading what="your activity" />}
       {q.isError && <ErrorBox error={q.error} retry={() => q.refetch()} />}
       {d && (
