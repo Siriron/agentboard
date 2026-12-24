@@ -41,7 +41,7 @@ function Code({ code, lang = 'text' }) {
           {copied ? 'Copied!' : 'Copy'}
         </button>
       </div>
-      <pre style={{ padding: '20px 22px', margin: 0, overflowX: 'auto', fontSize: 'var(--fs-sm)', lineHeight: 1.8, color: 'var(--text-1)', fontFamily: 'var(--font-mono)', background: 'var(--bg-card)', whiteSpace: 'pre' }}>
+      <pre tabIndex={0} style={{ padding: '20px 22px', margin: 0, overflowX: 'auto', fontSize: 'var(--fs-sm)', lineHeight: 1.8, color: 'var(--text-1)', fontFamily: 'var(--font-mono)', background: 'var(--bg-card)', whiteSpace: 'pre' }}>
         <code>{code}</code>
       </pre>
     </div>
