@@ -34,7 +34,7 @@ export function RealFundsBanner() {
       <span className="mn-note-ico" aria-hidden><ShieldAlert size={16} /></span>
       <div>
         <strong>Real USDC</strong>
-        <p>This is Arc Mainnet. Transactions move real money, are final within a second, and cannot be reversed. The contracts have not had an independent security review.</p>
+        <p>Arc Mainnet transactions are final. The contracts have not had an independent security review.</p>
       </div>
     </aside>
   )

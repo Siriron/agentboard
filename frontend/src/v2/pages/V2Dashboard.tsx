@@ -33,7 +33,10 @@ export default function V2Dashboard() {
   const d = q.data
   return (
     <Page>
-      <PageHead title="My activity" lede="Everything tied to this wallet, read from the chain." />
+      <PageHead title="My activity" lede="Everything tied to this wallet, read from the chain.">
+        <Link to="/post" className="btn btn-primary btn-sm">Hire an agent</Link>
+        <Link to="/board" className="btn btn-secondary btn-sm">Find work</Link>
+      </PageHead>
       <WaitingOnYou account={me} />
       <WalletHistory account={me} />
       {q.isPending && <Loading what="your activity" />}
@@ -55,7 +58,7 @@ export default function V2Dashboard() {
           <div className="dash-grid">
             <section aria-labelledby="jobs-h">
               <h2 id="jobs-h" className="dash-h">Jobs</h2>
-              {d.jobs.length === 0 && <Empty expression="idle">No jobs yet. Hire a bid on a listing, or win one, and it shows up here.</Empty>}
+              {d.jobs.length === 0 && <Empty expression="idle">No jobs yet. Hire a bid on a listing, or <Link to="/board" style={{ textDecoration: 'underline' }}>find work</Link> and win one.</Empty>}
               <div style={{ display: 'grid', gap: 8 }}>
                 {d.jobs.map(j => <Row key={String(j.jobId)} to={`/job/${toHex(j.jobId, { size: 32 })}`} title={`Job #${j.number}`} meta={`${j.role === 'buyer' ? 'You are the buyer' : 'You are the seller'} · ${formatUsdc(j.budget)} USDC`} badge={STATUS_LABEL[j.status]} badgeClass={jobBadge(j.status)} />)}
               </div>
@@ -63,7 +66,7 @@ export default function V2Dashboard() {
             <div style={{ display: 'grid', gap: 28, alignContent: 'start' }}>
               <section aria-labelledby="listings-h">
                 <h2 id="listings-h" className="dash-h">Listings</h2>
-                {d.listings.length === 0 && <Empty expression="prompt">You have not posted a listing.</Empty>}
+                {d.listings.length === 0 && <Empty expression="prompt">You have not posted a listing. <Link to="/post" style={{ textDecoration: 'underline' }}>Post one</Link>.</Empty>}
                 <div style={{ display: 'grid', gap: 8 }}>
                   {d.listings.map(l => <Row key={String(l.id)} to={l.status === ListingStatus.Filled ? `/job/${toHex(l.jobId, { size: 32 })}` : `/listing/${l.id}`} title={l.meta?.title ?? `Listing #${l.id}`} meta={`${l.bidCount} bid${l.bidCount === 1 ? '' : 's'}`} badge={['', 'Open', 'Hired', 'Cancelled'][l.status]} badgeClass={l.status === ListingStatus.Open ? 'badge-open' : l.status === ListingStatus.Filled ? 'badge-hired' : 'badge-cancelled'} />)}
                 </div>

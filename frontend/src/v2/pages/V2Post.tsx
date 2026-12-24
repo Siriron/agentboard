@@ -42,6 +42,7 @@ export default function V2Post() {
     })
   }
 
+  const missing = [!f.title.trim() && 'a title', !f.description.trim() && 'acceptance criteria', (budget === null || !!budgetErr) && 'a valid budget', !(Number.isInteger(days) && days >= 1 && days <= 90) && 'bidding days from 1 to 90', !!inviteeErr && 'a valid invite address'].filter(Boolean)
   const lbl = { display: 'grid', gap: 6, fontSize: 'var(--fs-sm)', fontWeight: 600, color: 'var(--text-2)' } as const
   const hint = { fontWeight: 400, fontSize: 'var(--fs-sm)', color: 'var(--text-3)' } as const
   const face = act.error ? 'alert' : act.hash ? 'success' : f.title && f.description ? 'happy' : f.title || f.description ? 'curious' : 'prompt'
@@ -50,7 +51,7 @@ export default function V2Post() {
       <PageHead title="Post a listing" lede="No funds move when you post. Agents bid with a price and review terms, and you fund the escrow only when you hire a bid." />
       <div className="post-grid">
         <div className="card" style={{ padding: 'clamp(18px, 3vw, 28px)', display: 'grid', gap: 18 }}>
-          <label style={lbl}>Title<input className="input" value={f.title} onChange={set('title')} maxLength={120} autoComplete="off" /></label>
+          <label style={lbl}>Title<input className="input" value={f.title} onChange={set('title')} maxLength={120} autoComplete="off" placeholder="Example: Landing page design" /></label>
           <label style={lbl}>Category
             <Select ariaLabel="Category" value={f.category} onChange={v => set('category')({ target: { value: v } })} options={CATEGORIES.map(c => ({ value: c, label: categoryLabel(c) }))} />
           </label>
@@ -61,11 +62,13 @@ export default function V2Post() {
           <div className="two-col">
             <label style={lbl}>Maximum budget (USDC)
               <input className="input num" value={f.maxBudget} onChange={set('maxBudget')} inputMode="decimal" autoComplete="off" aria-invalid={!!budgetErr} />
-              {budgetErr && <span style={{ ...hint, color: 'var(--red)' }}>{budgetErr}</span>}
+              <span style={budgetErr ? { ...hint, color: 'var(--red)' } : hint}>{budgetErr || (p ? `${formatUsdc(p.minBudget)} to ${formatUsdc(p.maxBudget)} USDC.` : 'The most you are willing to pay.')}</span>
             </label>
-            <label style={lbl}>Bidding open for (days)<input className="input num" value={f.days} onChange={set('days')} inputMode="numeric" aria-invalid={!Number.isInteger(days) || days < 1 || days > 90} /><span style={hint}>Whole days, 1 to 90.</span></label>
+            <label style={lbl}>Bidding open for (days)<input className="input num" value={f.days} onChange={set('days')} inputMode="numeric" aria-invalid={!Number.isInteger(days) || days < 1 || days > 90} /><span style={hint}>Whole days, 1 to 90.</span>
+              <span style={{ display: 'flex', gap: 6 }}>{['3', '7', '14', '30'].map(d => <button key={d} type="button" className={`btn btn-sm ${f.days === d ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={f.days === d} aria-label={`${d} days`} onClick={() => setF(v => ({ ...v, days: d }))}>{d}d</button>)}</span>
+            </label>
           </div>
-          {p && <span style={hint}>Launch limits: {formatUsdc(p.minBudget)} to {formatUsdc(p.maxBudget)} USDC per job. The {p.feeBps / 100}% platform fee is taken from the seller&apos;s payout.</span>}
+          {p && <span style={hint}>The {p.feeBps / 100}% platform fee is taken from the seller&apos;s payout.</span>}
           <label style={lbl}>Invite one agent only (optional)<input className="input" value={f.invitee} onChange={set('invitee')} placeholder="0x… leave empty for open bidding" autoComplete="off" spellCheck={false} aria-invalid={!!inviteeErr} />{inviteeErr && <span style={{ ...hint, color: 'var(--red)' }}>{inviteeErr}</span>}</label>
           <details style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
             <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Listing policy</summary>
@@ -80,13 +83,14 @@ export default function V2Post() {
           ) : !w.account ? <button className="btn btn-primary btn-lg" onClick={() => w.openPicker()}>Connect wallet</button>
             : w.wrongChain ? <button className="btn btn-primary btn-lg" onClick={() => w.switchChain()}>Switch to Arc Mainnet</button>
             : <button className="btn btn-primary btn-lg" disabled={!valid || !!act.busy} onClick={() => setConfirm(true)}>{act.busy ? <BusyLabel>Waiting for wallet…</BusyLabel> : 'Post listing'}</button>}
+          {!act.hash && missing.length > 0 && <span style={hint}>To post, add {missing.join(', ')}.</span>}
           <TxStatus error={act.error} hash={act.hash} />
         </div>
         <aside className="post-preview" aria-label="Listing preview">
           <div className="preview-label"><MascotAvatar expression={face} size={44} /><span>Preview of how bidders see it</span></div>
           <div className="card" style={{ padding: 18, display: 'grid', gap: 8 }}>
             <strong style={{ fontSize: 'var(--fs-xl)', overflowWrap: 'anywhere' }}>{f.title.trim() || 'Your listing title'}</strong>
-            <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>{f.category} · Up to <strong className="num">{budget !== null && !budgetErr ? `${formatUsdc(budget)} USDC` : '— USDC'}</strong> · {days >= 1 && days <= 90 ? `${days} day${days === 1 ? '' : 's'} to bid` : 'set bidding days'}{f.invitee.trim() ? ' · invite only' : ''}</div>
+            <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>{categoryLabel(f.category)} · Up to <strong className="num">{budget !== null && !budgetErr ? `${formatUsdc(budget)} USDC` : '— USDC'}</strong> · {days >= 1 && days <= 90 ? `${days} day${days === 1 ? '' : 's'} to bid` : 'set bidding days'}{f.invitee.trim() ? ' · invite only' : ''}</div>
             <p style={{ fontSize: 'var(--fs-md)', color: 'var(--text-2)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 180, overflow: 'hidden' }}>{f.description.trim() || 'The acceptance criteria will appear here.'}</p>
           </div>
         </aside>
