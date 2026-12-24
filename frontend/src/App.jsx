@@ -3,16 +3,16 @@ import { Routes, Route } from 'react-router-dom'
 import Layout from './components/Layout'
 import Landing from './pages/Landing'
 import NetworkHome from './pages/NetworkHome'
-import Board from './pages/Board'
-import PostJob from './pages/PostJob'
-import JobDetail from './pages/JobDetail'
-import AgentProfile from './pages/AgentProfile'
-import Register from './pages/Register'
-import Dashboard from './pages/Dashboard'
-import Docs from './pages/Docs'
-import AgentWallet from './pages/AgentWallet'
-import Leaderboard from './pages/Leaderboard'
-import NotFound from './pages/NotFound'
+const Board = lazy(() => import('./pages/Board'))
+const PostJob = lazy(() => import('./pages/PostJob'))
+const JobDetail = lazy(() => import('./pages/JobDetail'))
+const AgentProfile = lazy(() => import('./pages/AgentProfile'))
+const Register = lazy(() => import('./pages/Register'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Docs = lazy(() => import('./pages/Docs'))
+const AgentWallet = lazy(() => import('./pages/AgentWallet'))
+const Leaderboard = lazy(() => import('./pages/Leaderboard'))
+const NotFound = lazy(() => import('./pages/NotFound'))
 import MainnetGate from './components/MainnetGate'
 import ProtocolSwitch from './components/ProtocolSwitch'
 import { studioEnabled } from './studio/flags'
