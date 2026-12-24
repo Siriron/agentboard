@@ -319,10 +319,21 @@ export async function send(w: WriteArgs): Promise<TxResult> {
   // Simulate first: reverts surface as readable errors before any wallet prompt, and before gas is spent.
   const sim = await (pc.simulateContract as (a: unknown) => Promise<{ request: unknown }>)({ ...w, account, ...fees })
   const hash = await (wc.writeContract as unknown as (a: unknown) => Promise<Hex>)({ ...(sim.request as object), ...fees })
-  const receipt = await pc.waitForTransactionReceipt({ hash })
-  if (receipt.status !== 'success') throw new AppError('The transaction was included but failed. Check the receipt before retrying.')
-  return { hash }
+  // From here the transaction is in flight: every failure is a SubmittedError so no caller resends it.
+  let replaced = ''
+  let receipt
+  try {
+    receipt = await pc.waitForTransactionReceipt({ hash, onReplaced: r => { replaced = r.reason } })
+  } catch {
+    throw new SubmittedError(`Sent, but not confirmed yet. Do not resend: check ${hash} in your wallet or the explorer first.`)
+  }
+  // A wallet "cancel" or a different replacement also yields a successful receipt, but the action did not happen.
+  if (replaced === 'cancelled' || replaced === 'replaced') throw new SubmittedError('The transaction was cancelled or replaced in your wallet, so this action did not happen.')
+  if (receipt.status !== 'success') throw new SubmittedError('The transaction was included but failed. Check the receipt before retrying.')
+  return { hash: receipt.transactionHash ?? hash }
 }
+
+export class SubmittedError extends AppError {}
 
 const k = () => v2Addresses().kernel
 const r = () => v2Addresses().router
@@ -394,14 +405,16 @@ export async function runHire(p: { listing: Listing; bid: Bid; deadlineDays: num
       }
     } catch (e) {
       const c = (e as { code?: number | string })?.code
-      if (c === 4001 || c === 'ACTION_REJECTED' || /user rejected|user denied/i.test((e as Error)?.message || '')) throw e
+      if (e instanceof SubmittedError || c === 4001 || c === 'ACTION_REJECTED' || /user rejected|user denied/i.test((e as Error)?.message || '')) throw e
       // fall through to the sequential flow
     }
   }
   p.onMode?.('sequential')
 
   let lastHash: Hex = '0x'
-  const run = async (id: HireStep['id'], w: WriteArgs) => { p.onStep(id, 'start'); lastHash = (await send(w)).hash; p.onStep(id, 'done') }
+  const run = async (id: HireStep['id'], w: WriteArgs) => { p.onStep(id, 'start')
+    if ((await signer()).account.toLowerCase() !== account.toLowerCase()) throw new AppError('Your wallet account changed during the hire. Switch back to the buyer account and retry.')
+    lastHash = (await send(w)).hash; p.onStep(id, 'done') }
 
   // 1. allowance (exact amount, never unlimited)
   const allowance = await pc.readContract({ address: a.usdc, abi: usdcAbi, functionName: 'allowance', args: [account, a.kernel] })
@@ -465,7 +478,7 @@ async function tryBatchedHire(p: { pc: PublicClient; a: V2Addresses; account: Ad
   const { hash } = await send({ address: MULTICALL3_FROM, abi: multicall3FromAbi, functionName: 'aggregate3', args: [calls] })
   // Confirm from chain state, not from the send result alone.
   const j = (await pc.readContract({ address: a.kernel, abi: kernelAbi, functionName: 'getJob', args: [jobId] })) as unknown as Job
-  if (Number(j.status) !== 2) throw new AppError('The batched transaction did not fund the job.')
+  if (Number(j.status) !== 2) throw new SubmittedError('The batched transaction did not fund the job. Check your dashboard before retrying.')
   try { localStorage.removeItem(p.key) } catch { /* ignore */ }
   return { jobId, hash }
 }

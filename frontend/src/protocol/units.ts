@@ -2,13 +2,16 @@
 // Never mix with native 18-decimal values: the app only reads and moves USDC through
 // the ERC-20 interface at 0x3600…0000.
 
+import { AppError } from './errors'
+
 export const USDC_DECIMALS = 6
+const UNIT_ERROR = 'Enter an amount with at most 6 decimals, for example 25 or 25.50.'
 const UNIT = 10n ** BigInt(USDC_DECIMALS)
 
 /** "12.5" -> 12500000n. Throws on malformed input or more than 6 decimals. */
 export function parseUsdc(input: unknown): bigint {
   const s = String(input ?? '').trim()
-  if (!/^\d+(\.\d{1,6})?$/.test(s)) throw new Error('Enter an amount with at most 6 decimals, for example 25 or 25.50.')
+  if (!/^\d+(\.\d{1,6})?$/.test(s)) throw new AppError(UNIT_ERROR)
   const [whole, frac = ''] = s.split('.')
   return BigInt(whole) * UNIT + BigInt(frac.padEnd(USDC_DECIMALS, '0'))
 }
