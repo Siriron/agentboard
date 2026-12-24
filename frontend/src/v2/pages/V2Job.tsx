@@ -21,10 +21,10 @@ export default function V2Job() {
   try { jobId = BigInt(id ?? '') } catch { jobId = null }
   const me = (w.account ?? null) as `0x${string}` | null
   const q = useQuery({ queryKey: ['v2', 'job', String(jobId), me], enabled: jobId !== null, queryFn: () => v2.getJobBundle(jobId as bigint, me), refetchInterval: 20_000 })
-  if (jobId === null) return <Page><Empty>That job id is not valid.</Empty></Page>
-  if (q.isPending) return <Page><Loading what="job" /></Page>
-  if (q.isError) return <Page><ErrorBox error={q.error} retry={() => q.refetch()} /></Page>
-  if (!q.data) return <Page><Empty>No job found for this id.</Empty></Page>
+  if (jobId === null) return <Page><h1 className="sr-only">Job</h1><Empty>That job id is not valid.</Empty></Page>
+  if (q.isPending) return <Page><h1 className="sr-only">Job</h1><Loading what="job" /></Page>
+  if (q.isError) return <Page><h1 className="sr-only">Job</h1><ErrorBox error={q.error} retry={() => q.refetch()} /></Page>
+  if (!q.data) return <Page><h1 className="sr-only">Job</h1><Empty>No job found for this id.</Empty></Page>
   const b = q.data
   const view = describeJob({ job: b.job, rs: b.rs, cfg: b.windows, me: w.account, hasVoted: b.hasVoted, now })
   const { fee, net } = splitFee(b.job.budget, b.job.feeBps)

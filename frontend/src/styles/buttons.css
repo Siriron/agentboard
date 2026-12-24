@@ -155,3 +155,8 @@
 /* Dropdown density */
 .hdr-menu .menu-item { display: flex; min-height: 36px; padding: 0 10px; gap: 10px; font-size: var(--fs-md); border-radius: 8px; color: var(--text-1); }
 .hdr-menu .menu-item.is-warn { color: var(--amber); }
+
+/* Comfortable touch targets on phones and tablets. */
+@media (pointer: coarse) {
+  .btn-xs { min-height: 36px; }
+}

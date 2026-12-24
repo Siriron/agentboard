@@ -26,10 +26,10 @@ export default function V2Listing() {
     queryFn: async () => { const listing = await getListing(lid as bigint); return listing ? { listing, bids: await getBids(listing) } : null },
   })
   const params = useQuery({ queryKey: ['v2', 'params'], queryFn: readParams })
-  if (lid === null) return <Page><Empty>That listing id is not valid.</Empty></Page>
-  if (q.isPending) return <Page><Loading what="listing" /></Page>
-  if (q.isError) return <Page><ErrorBox error={q.error} retry={() => q.refetch()} /></Page>
-  if (!q.data) return <Page><Empty>Listing #{id} does not exist.</Empty></Page>
+  if (lid === null) return <Page><h1 className="sr-only">Listing</h1><Empty>That listing id is not valid.</Empty></Page>
+  if (q.isPending) return <Page><h1 className="sr-only">Listing</h1><Loading what="listing" /></Page>
+  if (q.isError) return <Page><h1 className="sr-only">Listing</h1><ErrorBox error={q.error} retry={() => q.refetch()} /></Page>
+  if (!q.data) return <Page><h1 className="sr-only">Listing</h1><Empty>Listing #{id} does not exist.</Empty></Page>
   const { listing, bids } = q.data
   const me = w.account?.toLowerCase() ?? null
   const isOwner = me === listing.client.toLowerCase()

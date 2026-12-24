@@ -6,7 +6,7 @@ import { toHex, type Address } from 'viem'
 import { getDashboard, withdrawClaimable, ListingStatus } from '../../protocol/v2'
 import { STATUS_LABEL } from '../../protocol/state'
 import { formatUsdc } from '../../protocol/units'
-import { Empty, ErrorBox, Loading, Page, PageHead, RealFundsBanner, TxStatus, useAction, useV2Wallet } from '../ui'
+import { Empty, ErrorBox, Loading, Page, PageHead, TxStatus, useAction, useV2Wallet } from '../ui'
 
 const jobBadge = (s: number) => (s === 4 ? 'badge-validated' : s === 3 ? 'badge-submitted' : s === 1 || s === 2 ? 'badge-hired' : 'badge-cancelled')
 
@@ -26,7 +26,8 @@ export default function V2Dashboard() {
   const q = useQuery({ queryKey: ['v2', 'dash', me], enabled: !!me, queryFn: () => getDashboard(me as Address), refetchInterval: query => (query.state.data?.partial ? 3_000 : false) })
   const act = useAction(() => qc.invalidateQueries({ queryKey: ['v2', 'dash'] }))
   if (!me) return (
-    <Page narrow><RealFundsBanner />
+    <Page narrow>
+      <PageHead title="My activity" />
       <Empty title="Connect to see your activity" expression="prompt"><p style={{ marginBottom: 12 }}>Your jobs, listings and bids are read from the chain for the connected wallet.</p><button className="btn btn-primary" onClick={() => w.openPicker()}>Connect wallet</button></Empty>
     </Page>
   )

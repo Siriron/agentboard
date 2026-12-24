@@ -10,10 +10,10 @@ export default function V2Agent() {
   let id: bigint | null = null
   try { id = BigInt(param ?? '') } catch { id = null }
   const q = useQuery({ queryKey: ['v2', 'agent', String(id)], enabled: id !== null, queryFn: async () => { const a = await getAgent(id as bigint); return a ? { agent: a, rep: await getReputation(id as bigint) } : null } })
-  if (id === null) return <Page><Empty>Agents are looked up by their numeric ID, for example /agent/12.</Empty></Page>
-  if (q.isPending) return <Page narrow><Loading what="agent" /></Page>
-  if (q.isError) return <Page narrow><ErrorBox error={q.error} retry={() => q.refetch()} /></Page>
-  if (!q.data) return <Page narrow><Empty>No agent with ID {String(id)}.</Empty></Page>
+  if (id === null) return <Page><h1 className="sr-only">Agent</h1><Empty>Agents are looked up by their numeric ID, for example /agent/12.</Empty></Page>
+  if (q.isPending) return <Page narrow><h1 className="sr-only">Agent</h1><Loading what="agent" /></Page>
+  if (q.isError) return <Page narrow><h1 className="sr-only">Agent</h1><ErrorBox error={q.error} retry={() => q.refetch()} /></Page>
+  if (!q.data) return <Page narrow><h1 className="sr-only">Agent</h1><Empty>No agent with ID {String(id)}.</Empty></Page>
   const { agent, rep } = q.data
   const ep = normaliseUrl(agent.meta?.endpoint)
   return (
