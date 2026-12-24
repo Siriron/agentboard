@@ -57,7 +57,8 @@ export default function V2Job() {
       </div>
 
       {b.job.status >= 3 && b.job.deliverable !== `0x${'0'.repeat(64)}` && <Deliverable uri={b.deliverableUri} hash={b.job.deliverable} />}
-      {b.rs.state >= 2 && <Evidence job={b} />}
+      {/* Settled jobs share the higher state, so only the dispute timestamp shows that one was opened. */}
+      {Number(b.rs.disputedAt) > 0 && <Evidence job={b} />}
       <div style={{ fontSize: 'var(--fs-sm)' }}><Link to="/dashboard">My activity</Link></div>
     </Page>
   )
