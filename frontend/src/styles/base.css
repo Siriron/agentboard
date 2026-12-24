@@ -176,7 +176,8 @@ select.input, select.field { appearance: none; background-image: linear-gradient
 .dash-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; text-decoration: none; color: inherit; }
 
 /* board */
-.board-layout { display: grid; gap: 22px; align-items: start; }
+.board-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
+.board-layout > *, .board-filters > * { min-width: 0; }
 @media (min-width: 900px) { .board-layout { grid-template-columns: 250px minmax(0, 1fr); gap: 32px; } .board-filters { position: sticky; top: calc(var(--header-h) + 24px); } }
 .board-filters { display: grid; gap: 4px; align-content: start; }
 .bf-group { margin-top: 14px; }

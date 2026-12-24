@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, Suspense } from 'react'
 import Logo from './Logo'
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
-import Lenis from 'lenis'
 import { useNetwork } from '../hooks/useNetwork'
 import NavMenu from './NavMenu'
 import { studioEnabled } from '../studio/flags'
@@ -11,7 +10,6 @@ export default function Layout() {
   const navigate = useNavigate()
   const location = useLocation()
   const [scrolled, setScrolled] = useState(false)
-  const lenisRef = useRef(null)
 
   const isLanding = location.pathname === '/'
 
@@ -24,37 +22,8 @@ export default function Layout() {
     return () => root.style.removeProperty('--banner-h')
   }, [network.realFunds])
 
-  // ── Lenis smooth scroll (mounted once at app root) ──
-  // Skipped entirely for users who prefer reduced motion — native instant
-  // scroll is the correct behavior there, not a slowed-down version of it.
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-
-    const lenis = new Lenis({
-      duration: 1.1,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-      wheelMultiplier: 1,
-      touchMultiplier: 1.5,
-    })
-    lenisRef.current = lenis
-
-    function raf(time) {
-      lenis.raf(time)
-      requestAnimationFrame(raf)
-    }
-    const rafId = requestAnimationFrame(raf)
-
-    return () => {
-      cancelAnimationFrame(rafId)
-      lenis.destroy()
-    }
-  }, [])
-
-  // Reset scroll position on route change (Lenis-aware)
-  useEffect(() => {
-    lenisRef.current?.scrollTo(0, { immediate: true })
-  }, [location.pathname])
+  // Native scrolling: a permanent animation-frame scroll loop costs too much on phones.
+  useEffect(() => { window.scrollTo(0, 0) }, [location.pathname])
 
   useEffect(() => {
     const fn = () => setScrolled(window.scrollY > 10)
@@ -92,7 +61,7 @@ export default function Layout() {
 
       {/* ── MAIN ── */}
       <main id="main" tabIndex={-1} style={{ flex: 1, paddingTop: isLanding ? 0 : 'calc(var(--header-h) + var(--banner-h, 0px))', outline: 'none' }}>
-        <Outlet />
+        <Suspense fallback={<div className="page" role="status" style={{ padding: '48px var(--gutter)' }}>Loading…</div>}><Outlet /></Suspense>
       </main>
 
       {/* ── FOOTER ── */}
