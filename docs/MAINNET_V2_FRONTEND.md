@@ -4,7 +4,7 @@ How the app talks to the V2 contracts on Arc Mainnet. The testnet app and the V1
 
 ## Opening the gate
 `contracts.mainnet.escrow` stays `null` on purpose. That slot belongs to the V1 ABI, and filling it would point V1 code at V2 contracts.
-Mainnet V2 is on by default; testnet is unchanged and the Testnet/Mainnet switch picks the network.
+Mainnet V2 is on by default; testnet is unchanged and Mainnet is the default network, and Testnet is chosen from the slide-out menu (kept for the browser tab only).
 
 - `VITE_MAINNET_V2=0` turns the mainnet side back into the "launch in progress" gate.
 - `VITE_V2_FROM_BLOCK` lower bound for event reads. Default `27766000` (kernel created in block 27767558).

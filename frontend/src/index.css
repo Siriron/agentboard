@@ -258,3 +258,6 @@ button:hover .btn-arrow {
 .hdr-menu button:hover, .hdr-menu a:hover, .hdr-menu button:focus-visible { outline: none; }
 .mobile-panel { overflow-y: auto; }
 html, body { overflow-x: clip; }
+
+/* One stroke weight across the Lucide icon set. */
+svg.lucide { stroke-width: 1.75; }

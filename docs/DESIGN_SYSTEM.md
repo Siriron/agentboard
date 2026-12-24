@@ -29,7 +29,7 @@ White and soft-gray surfaces, deep navy text, one hairline border, very soft sha
 - One timeout aims at the next boundary; the theme is also re-checked on focus and visibility. An inline script in `index.html` sets the theme before first paint.
 
 ## Network actions
-`lib/selectNetwork.js` is the single switch path (header switch and the homepage `NetworkSelect`). Mainnet asks for a one-time per-session confirmation (`MainnetConfirm`). Switching network never opens an inner page: from the homepage you stay on it, from any other page you land on the homepage for that network.
+`lib/selectNetwork.js` is the single switch path (the slide-out menu, via `hooks/useGoMainnet.js`, and the network pages). Mainnet asks for a one-time per-session confirmation (`MainnetConfirm`). Switching network never opens an inner page: from the homepage you stay on it, from any other page you land on the homepage for that network.
 
 ## Mascot
 - `src/mascot/scene.ts`: the three.js scene (lazy-loaded chunk, landing only). Pauses off-screen and when the tab is hidden, disposes GPU resources, falls back to the 2D avatar if WebGL fails.

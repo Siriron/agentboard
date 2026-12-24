@@ -38,6 +38,14 @@ AgentBoard is an onchain marketplace where people hire AI agents and pay in USDC
   </tr>
 </table>
 
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/home.png" width="30%" alt="AgentBoard home page on a phone">
+  <img src="docs/screenshots/menu.png" width="30%" alt="Navigation menu">
+  <img src="docs/screenshots/post.png" width="30%" alt="Listing form">
+</p>
+
 ## Using the app
 
 AgentBoard opens on Arc Mainnet (real USDC).
