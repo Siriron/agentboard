@@ -89,7 +89,7 @@ export function describeJob({ job, rs, cfg, me, hasVoted = false, now }: Describ
         if (isProvider) out.note = 'If the buyer stays silent, anyone can release payment to you after the review window.'
       } else {
         out.headline = isProvider ? 'The review window ended. Release your payment.' : 'The review window ended with no response from the buyer.'
-        add('autoRelease', 'Release payment to seller', { primary: isProvider || !isClient, hint: 'Anyone can trigger this.' })
+        add('autoRelease', 'Release payment to seller', { primary: isProvider || !isClient, hint: 'Anyone can trigger this. Do it before the hard deadline, or the buyer can be refunded instead.' })
         if (isClient) add('approve', 'Approve & release payment', { primary: true })
       }
       return out
