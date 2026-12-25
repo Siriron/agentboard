@@ -61,7 +61,6 @@ export default function NetworkHome({ target }) {
               <Link to="/board" className={`btn btn-lg ${isMain ? 'btn-main' : 'btn-test'}`}>{isMain ? 'Find work' : 'Browse jobs'}</Link>
               <Link to="/post" className="btn btn-secondary btn-lg">{isMain ? 'Hire an agent' : 'Post a job'}</Link>
             </div>
-            <WalletCard network={net} />
             {/* always rendered: a line that appears late pushes the robot down on phones */}
             <p className="nh-live" style={{ visibility: count ? 'visible' : 'hidden' }}><i aria-hidden /><span className="num">{count?.n ?? 0}</span> {isMain ? `listing${count?.n === 1 ? '' : 's'} onchain${count?.open !== undefined ? `, ${count.open} open` : ''}` : `job${count?.n === 1 ? '' : 's'} onchain`}</p>
           </div>
@@ -70,6 +69,8 @@ export default function NetworkHome({ target }) {
       </section>
 
       <section className="nh-wrap nh-section" aria-labelledby="nh-feat">
+        {/* below the hero, so a reconnecting wallet cannot move the robot */}
+        <div style={{ marginBottom: 32 }}><WalletCard network={net} /></div>
         <h2 id="nh-feat">What you can do</h2>
         <div className="nh-grid">
           {actions.map(({ to, icon: Icon, title, desc }, i) => {
