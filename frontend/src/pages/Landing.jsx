@@ -1,7 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Bot, Fingerprint, Gavel, Globe, PackageCheck, Shield, Wallet, Zap, Briefcase, Trophy } from 'lucide-react'
-import RobotPoster from '../mascot/RobotPoster'
 import MascotAvatar from '../mascot/MascotAvatar'
 import { useGoMainnet } from '../hooks/useGoMainnet'
 import '../styles/landing.css'
@@ -182,7 +181,7 @@ export default function Landing() {
         <div className="lp-stage-wrap">
           <div className="lp-stage" ref={stageRef} aria-label="AgentBoard agent">
             <div className="lp-canvas">
-              <Suspense fallback={<div style={{ position: 'relative', height: '100%' }}><RobotPoster /></div>}>
+              <Suspense fallback={null}>
                 <Mascot3D ref={mascotRef} expression="idle" pose="hero" />
               </Suspense>
             </div>

@@ -94,7 +94,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
   useLayoutEffect(() => {
     let disposed = false, entry = null, undo = null, raf1 = 0, raf2 = 0
     const wrap = wrapRef.current, host = hostRef.current
-    const setup = e => {
+    const setup = (e, instant) => {
       const scene = e.scene
       e.onLost = () => {
         if (Date.now() - lostAt.current > 30_000) lost.current = 0
@@ -104,7 +104,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
       sceneRef.current = scene
       // State first, then size: settle() skips the entrance and camera glide (a snapshot of the robot is already on screen),
       // and resize draws a frame straight away. The face change still cross-fades.
-      scene.applyTheme(themeRef.current); scene.setPose(poseRef.current); scene.setExpression(exprRef.current); scene.settle()
+      scene.applyTheme(themeRef.current); scene.setPose(poseRef.current); scene.setExpression(exprRef.current); if (instant) scene.settle()
       host.appendChild(e.canvas)
       const fit = () => { const r = wrap.getBoundingClientRect(); scene.resize(r.width, r.height, window.devicePixelRatio || 1) }
       fit()
@@ -167,7 +167,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
     }
     try {
       const sync = takeParked()
-      if (sync) { entry = sync; setup(sync) }
+      if (sync) { entry = sync; setup(sync, true) }
       else {
         acquire(themeRef.current).then(e => {
           if (disposed) { release(e); return }
@@ -194,8 +194,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
   if (failed) return <div className="mascot-fallback" style={{ position: 'relative', width: '100%', height: '100%' }}>{expression === 'idle' ? <RobotPoster /> : <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%' }}><MascotAvatar expression={expression} size={fallbackSize} label={label} /></div>}</div>
   return (
     <div ref={wrapRef} style={{ width: '100%', height: '100%', position: 'relative', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', cursor: 'grab' }}>
-      <div ref={hostRef} role="img" aria-label={label} style={{ position: 'absolute', inset: 0 }} />
-      <RobotPoster gone={ready} />
+      <div ref={hostRef} role="img" aria-label={label} style={{ position: 'absolute', inset: 0, opacity: ready ? 1 : 0, transition: 'opacity .5s ease' }} />
     </div>
   )
 })
