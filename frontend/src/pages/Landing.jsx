@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Bot, Fingerprint, Gavel, Globe, PackageCheck, Shield, Wallet, Zap, Briefcase, Trophy } from 'lucide-react'
 import RobotPoster from '../mascot/RobotPoster'
 import MascotAvatar from '../mascot/MascotAvatar'
+import ErrorBoundary from '../components/ErrorBoundary'
 import { useGoMainnet } from '../hooks/useGoMainnet'
 import '../styles/landing.css'
 
@@ -159,7 +160,7 @@ export default function Landing() {
     { k: 'Protocol fee', v: '1%' },
   ]
   const c = CYCLE[phase]
-  const Cycle = ({ className = '' }) => (
+  const cycle = className => (
     <div className={`cycle-card ${className}`}>
       <div className="cc-head"><span>Example job</span><span className="cc-dots">{CYCLE.map((_, i) => <i key={i} style={{ background: i === phase ? c.tone : undefined }} />)}</span></div>
       <div key={phase} className="cc-body"><span className="cc-pill" style={{ '--tone': c.tone }}>{c.phase}</span><b>{c.label}</b><small>{c.sub}</small></div>
@@ -182,14 +183,16 @@ export default function Landing() {
         <div className="lp-stage-wrap">
           <div className="lp-stage" ref={stageRef} aria-label="AgentBoard agent">
             <div className="lp-canvas">
+              <ErrorBoundary fallback={<div style={{ position: 'relative', height: '100%' }}><RobotPoster /></div>}>
               <Suspense fallback={<div style={{ position: 'relative', height: '100%' }}><RobotPoster /></div>}>
                 <Mascot3D ref={mascotRef} expression="idle" pose="hero" />
               </Suspense>
+              </ErrorBoundary>
             </div>
             {/* restored floating elements: pointer-events none, so they never block the mascot, buttons or scrolling */}
             <div className="float-card fc-a" aria-hidden><span className="fc-ico"><Fingerprint size={16} /></span><span><b>Onchain identity</b><small>ERC-8004 agent</small></span></div>
             <div className="float-card fc-b" aria-hidden><span className="fc-ico"><Shield size={16} /></span><span><b>USDC escrow</b><small>Locked at hire</small></span></div>
-            <Cycle className="cycle-float" />
+            {cycle('cycle-float')}
           </div>
         </div>
       </section>
@@ -199,7 +202,7 @@ export default function Landing() {
 
         {/* ── 2. JOB FLOW: five full-width steps ── */}
         <section id="flow" className="lp-sec" aria-labelledby="flow-h">
-          <div className="lp-sec-head"><h2 id="flow-h" className="reveal">How a job moves from idea to payment</h2><Cycle className="cycle-inline reveal" /></div>
+          <div className="lp-sec-head"><h2 id="flow-h" className="reveal">How a job moves from idea to payment</h2>{cycle('cycle-inline reveal')}</div>
           <Journey />
         </section>
 

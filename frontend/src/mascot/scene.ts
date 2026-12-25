@@ -20,7 +20,7 @@ const POSES: Record<Exclude<Pose, 'hidden'>, { fitH: number; fitW: number; camY:
 }
 const FOV = 30
 
-export interface SceneOptions { canvas: HTMLCanvasElement; theme: ThemeName; reducedMotion: boolean; lowPower: boolean; onContextLost?: () => void }
+export interface SceneOptions { canvas: HTMLCanvasElement; theme: ThemeName; reducedMotion: boolean; lowPower: boolean; onContextLost?: () => void; deferRender?: boolean }
 
 export class MascotScene {
   private renderer: WebGLRenderer
@@ -73,6 +73,7 @@ export class MascotScene {
     this.faceTex = new CanvasTexture(this.faceCanvas); this.faceTex.colorSpace = SRGBColorSpace; this.faceTex.anisotropy = 4
     this.disposables.push(this.faceTex)
 
+    this.live = !o.deferRender
     this.cur = this.target('hero'); this.tgt = this.cur
     this.build()
     this.scene.add(this.robot, this.hemi, this.key, this.rim, this.fill, this.amb)
@@ -147,6 +148,13 @@ export class MascotScene {
   }
 
   // ── public API ──
+  /** Compile shaders off the main thread where the browser supports it, then allow drawing. Never waits more than 4s. */
+  async warm() {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try { await Promise.race([this.renderer.compileAsync(this.scene, this.camera), new Promise(done => { timer = setTimeout(done, 4000) })]) }
+    catch { /* the first draw compiles instead */ }
+    clearTimeout(timer); this.live = true
+  }
   setExpression(e: Expression) {
     if (e === this.expr) return
     const pc = this.prevFace.getContext('2d')!; pc.clearRect(0, 0, FACE_W, FACE_H); pc.drawImage(this.faceCanvas, 0, 0)
@@ -241,7 +249,8 @@ export class MascotScene {
     else if (this.slow > 0) this.slow--
     this.step(dt); this.raf = requestAnimationFrame(this.tick)
   }
-  private renderOnce() { if (this.running) return; this.step(0.016, true) }
+  private live = true
+  private renderOnce() { if (this.running || !this.live) return; this.step(0.016, true) }
   private faceAcc = 0; private faceDirty = true
   private paintFace(dt: number) {
     const animated = this.fade < 1 || this.blinkT >= 0 || this.expr !== 'idle' || this.time > this.blinkAt

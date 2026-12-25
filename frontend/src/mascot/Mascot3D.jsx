@@ -24,7 +24,8 @@ async function createEntry(theme) {
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'width:100%;height:100%;display:block'
   const entry = { scene: null, canvas, timer: 0, dead: false, onLost: null }
-  entry.scene = new MascotScene({ canvas, theme, reducedMotion: reduced, lowPower, onContextLost: () => { entry.dead = true; entry.onLost?.() } })
+  entry.scene = new MascotScene({ canvas, theme, reducedMotion: reduced, lowPower, deferRender: true, onContextLost: () => { entry.dead = true; entry.onLost?.() } })
+  await entry.scene.warm()
   return entry
 }
 

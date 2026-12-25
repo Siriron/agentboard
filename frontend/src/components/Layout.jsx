@@ -1,5 +1,6 @@
 import { useState, useEffect, Suspense } from 'react'
 import Logo from './Logo'
+import ErrorBoundary from './ErrorBoundary'
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useNetwork } from '../hooks/useNetwork'
 import NavMenu from './NavMenu'
@@ -61,7 +62,7 @@ export default function Layout() {
 
       {/* ── MAIN ── */}
       <main id="main" tabIndex={-1} style={{ flex: 1, paddingTop: isLanding ? 0 : 'calc(var(--header-h) + var(--banner-h, 0px))', outline: 'none' }}>
-        <Suspense fallback={<div className="page" role="status" style={{ padding: '48px var(--gutter)' }}>Loading…</div>}><Outlet /></Suspense>
+        <ErrorBoundary resetKey={location.pathname}><Suspense fallback={<div className="page" role="status" style={{ padding: '48px var(--gutter)' }}>Loading…</div>}><Outlet /></Suspense></ErrorBoundary>
       </main>
 
       {/* ── FOOTER ── */}
