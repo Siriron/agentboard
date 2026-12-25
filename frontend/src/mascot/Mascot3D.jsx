@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { useTheme } from '../theme/useTheme'
 import MascotAvatar from './MascotAvatar'
 import RobotPoster from './RobotPoster'
+import { stillRobot } from './still'
 
 // Mounts the three.js scene. This file (and three itself) is only loaded through React.lazy.
 // Falls back to the 2D avatar if WebGL is unavailable or the context keeps getting lost. Pauses when off-screen or the tab is hidden.
@@ -59,7 +60,7 @@ function release(e) {
 
 /** Build a scene in the background and park it, including the first render so shaders are already compiled. */
 export function prewarmMascot() {
-  if (typeof document === 'undefined' || parked || building) return
+  if (stillRobot || typeof document === 'undefined' || parked || building) return
   building = createEntry(currentTheme())
     .then(e => { try { e.scene.resize(640, 640, 1) } catch { /* ignore */ } if (parked) disposeEntry(e); else park(e) })
     .catch(() => { /* no WebGL: the mounted component reports it and shows the fallback */ })
@@ -71,7 +72,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
   const hostRef = useRef(null)
   const sceneRef = useRef(null)
   const { resolved } = useTheme()
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState(stillRobot)
   const [ready, setReady] = useState(() => !!(parked && !parked.dead && !building)) // a parked scene attaches before first paint, so no snapshot is needed
   const [attempt, setAttempt] = useState(0) // a lost WebGL context gets two fresh starts before the 2D robot takes over
   const lost = useRef(0)
@@ -84,6 +85,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
   // Layout effect: when a parked scene exists it is attached before the browser paints, so a route or network change
   // never shows a frame without the robot.
   useLayoutEffect(() => {
+    if (stillRobot) return undefined
     let disposed = false, entry = null, undo = null, raf1 = 0, raf2 = 0
     const wrap = wrapRef.current, host = hostRef.current
     const setup = e => {

@@ -42,7 +42,7 @@ export default function WalletPickerModal() {
       onClick={closePicker}
       style={{
         position: 'fixed', inset: 0, zIndex: 999,
-        background: 'var(--overlay)', backdropFilter: 'blur(4px)',
+        background: 'var(--overlay)', backdropFilter: window.matchMedia('(pointer: coarse)').matches ? 'none' : 'blur(4px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 20,
       }}>
