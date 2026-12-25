@@ -180,7 +180,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
   // Until the live 3D scene is ready show a snapshot of the same 3D robot (never the 2D cartoon), so nothing visibly
   // swaps when the real one fades in. If WebGL can never start, the idle face keeps the snapshot; other faces use the
   // 2D avatar because they carry state (working, success, alert).
-  if (failed) return <div className="mascot-fallback" style={{ position: 'relative', width: '100%', height: '100%' }}>{expression === 'idle' ? <RobotPoster /> : <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%' }}><MascotAvatar expression={expression} size={fallbackSize} label={label} /></div>}</div>
+  if (failed) return <div className="mascot-fallback" style={{ position: 'relative', width: '100%', height: '100%' }}>{stillRobot || expression === 'idle' ? <RobotPoster /> : <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%' }}><MascotAvatar expression={expression} size={fallbackSize} label={label} /></div>}</div>
   return (
     <div ref={wrapRef} style={{ width: '100%', height: '100%', position: 'relative', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', cursor: 'grab' }}>
       <div ref={hostRef} role="img" aria-label={label} style={{ position: 'absolute', inset: 0 }} />
