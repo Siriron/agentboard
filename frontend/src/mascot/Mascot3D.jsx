@@ -74,6 +74,15 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
   const [ready, setReady] = useState(() => !!(parked && !parked.dead && !building)) // a parked scene attaches before first paint, so no snapshot is needed
   const [attempt, setAttempt] = useState(0) // a lost WebGL context gets two fresh starts before the 2D robot takes over
   const lost = useRef(0)
+  const lostAt = useRef(0)
+  // A robot that fell back to the still image tries again when the tab comes back or the window changes size.
+  useEffect(() => {
+    if (!failed) return
+    let timer = 0
+    const retry = () => { clearTimeout(timer); timer = setTimeout(() => { if (!document.hidden) { lost.current = 0; setFailed(false); setAttempt(n => n + 1) } }, 500) }
+    window.addEventListener('resize', retry); document.addEventListener('visibilitychange', retry)
+    return () => { clearTimeout(timer); window.removeEventListener('resize', retry); document.removeEventListener('visibilitychange', retry) }
+  }, [failed])
   const themeRef = useRef(resolved); themeRef.current = resolved
   const exprRef = useRef(expression); exprRef.current = expression
   const poseRef = useRef(pose); poseRef.current = pose
@@ -87,7 +96,11 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
     const wrap = wrapRef.current, host = hostRef.current
     const setup = e => {
       const scene = e.scene
-      e.onLost = () => { if (++lost.current <= 2) { setReady(false); setAttempt(n => n + 1) } else setFailed(true) }
+      e.onLost = () => {
+        if (Date.now() - lostAt.current > 30_000) lost.current = 0
+        lostAt.current = Date.now()
+        if (++lost.current <= 2) { setReady(false); setAttempt(n => n + 1) } else setFailed(true)
+      }
       sceneRef.current = scene
       // State first, then size: settle() skips the entrance and camera glide (a snapshot of the robot is already on screen),
       // and resize draws a frame straight away. The face change still cross-fades.
@@ -99,7 +112,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
       const ro = new ResizeObserver(fit); ro.observe(wrap)
       let visible = true
       const update = () => { (visible && !document.hidden) ? scene.start() : scene.stop() }
-      const io = new IntersectionObserver(([x]) => { visible = x.isIntersecting; update() }, { threshold: 0.01 }); io.observe(wrap)
+      const io = new IntersectionObserver(entries => { visible = entries[entries.length - 1].isIntersecting; update() }, { threshold: 0.01 }); io.observe(wrap)
       document.addEventListener('visibilitychange', update)
       let onMove, onEnd
       if (!reduced) {
@@ -164,6 +177,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
     } catch (err) { fail(err) }
     return () => {
       disposed = true
+      setReady(false)
       cancelAnimationFrame(raf1); cancelAnimationFrame(raf2)
       undo?.(); sceneRef.current = null
       if (entry) release(entry)
