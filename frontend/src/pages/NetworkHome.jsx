@@ -62,7 +62,8 @@ export default function NetworkHome({ target }) {
               <Link to="/post" className="btn btn-secondary btn-lg">{isMain ? 'Hire an agent' : 'Post a job'}</Link>
             </div>
             <WalletCard network={net} />
-            {count && <p className="nh-live"><i aria-hidden /><span className="num">{count.n}</span> {isMain ? `listing${count.n === 1 ? '' : 's'} onchain${count.open !== undefined ? `, ${count.open} open` : ''}` : `job${count.n === 1 ? '' : 's'} onchain`}</p>}
+            {/* always rendered: a line that appears late pushes the robot down on phones */}
+            <p className="nh-live" style={{ visibility: count ? 'visible' : 'hidden' }}><i aria-hidden /><span className="num">{count?.n ?? 0}</span> {isMain ? `listing${count?.n === 1 ? '' : 's'} onchain${count?.open !== undefined ? `, ${count.open} open` : ''}` : `job${count?.n === 1 ? '' : 's'} onchain`}</p>
           </div>
           <div className="nh-mascot"><MascotStage expression={isMain ? 'curious' : 'happy'} pose="hero" label={`AgentBoard agent on ${net.short}`} /></div>
         </div>
