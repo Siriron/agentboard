@@ -65,7 +65,7 @@ export class MascotScene {
     o.canvas.addEventListener('webglcontextlost', this.onLost)
 
     const pm = new PMREMGenerator(this.renderer)
-    const env = pm.fromScene(new RoomEnvironment(), 0.04)
+    const env = pm.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: o.lowPower ? 128 : 256 })
     this.scene.environment = env.texture; this.envTex = env; pm.dispose()
 
     this.faceCanvas.width = this.prevFace.width = FACE_W; this.faceCanvas.height = this.prevFace.height = FACE_H
@@ -91,8 +91,11 @@ export class MascotScene {
   }
 
   private build() {
-    const ceramic = this.mat(new MeshPhysicalMaterial({ color: 0xf1f5f9, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.28 }))
-    const ceramicHi = this.mat(new MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.25 }))
+    const shell = (color: number, roughness: number, coatRoughness: number) => this.lowPower
+      ? new MeshStandardMaterial({ color, roughness: roughness - 0.04 })
+      : new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.5, clearcoatRoughness: coatRoughness })
+    const ceramic = this.mat(shell(0xf1f5f9, 0.34, 0.28))
+    const ceramicHi = this.mat(shell(0xffffff, 0.3, 0.25))
     const graphite = this.mat(new MeshStandardMaterial({ color: 0x111827, roughness: 0.5, metalness: 0.3 }))
     const deep = this.mat(new MeshStandardMaterial({ color: 0x09090b, roughness: 0.4, metalness: 0.1 }))
     this.halo = this.mat(new MeshStandardMaterial({ color: 0xe54826, emissive: 0xe54826, emissiveIntensity: 0.4, roughness: 0.4 }))
@@ -220,7 +223,7 @@ export class MascotScene {
   settle() { this.cur = { ...this.tgt }; this.appear = this.appearTarget }
   resize(w: number, h: number, dpr: number) {
     this.w = Math.max(1, w); this.h = Math.max(1, h)
-    this.dpr = dpr; this.applyRatio()
+    this.dpr = dpr; if (this.lowPower) this.ratioCap = Math.min(this.ratioCap, 1.5); this.applyRatio()
     this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix()
     if (this.pose !== 'hidden') { this.tgt = this.target(this.pose); if (this.reduced || !this.running) this.cur = { ...this.tgt } }
     // setSize clears the canvas, so draw right away; waiting for the next animation frame leaves a blank flash on every resize.
@@ -245,7 +248,7 @@ export class MascotScene {
     if (!this.running) return
     const raw = now - this.last
     const dt = Math.min(0.05, raw / 1000); this.last = now; this.time += dt
-    if (raw > 28 && raw < 250) { if (++this.slow > 45 && this.ratioCap > 1.25) { this.ratioCap = Math.max(1.25, this.ratioCap - 0.25); this.slow = 0; this.applyRatio() } }
+    if (raw > 28 && raw < 250) { if (++this.slow > 45 && this.ratioCap > 1) { this.ratioCap = Math.max(1, this.ratioCap - 0.25); this.slow = 0; this.applyRatio() } }
     else if (this.slow > 0) this.slow--
     this.step(dt); this.raf = requestAnimationFrame(this.tick)
   }

@@ -326,3 +326,6 @@ select.input, select.field { appearance: none; background-image: linear-gradient
 .mn-note-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--main-dim); color: var(--main); }
 .mn-note strong { display: block; font-size: var(--fs-sm); font-weight: 600; letter-spacing: .01em; color: var(--text-1); }
 .mn-note p { margin: 2px 0 0; max-width: 78ch; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); }
+
+/* Touch devices: blurring whatever scrolls under the header costs frames. Use a solid bar instead. */
+@media (pointer: coarse) { .hdr { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; } .hdr[data-solid='true'] { background: var(--bg) !important; } }

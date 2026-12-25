@@ -2,12 +2,12 @@ import { useRef } from 'react'
 import { motion, useInView } from 'framer-motion'
 import { cn } from '../../lib/utils'
 
-export function BlurFade({ children, className, variant, duration = 0.4, delay = 0, yOffset = 16, inView = false, inViewMargin = '-50px', blur = '6px' }) {
+export function BlurFade({ children, className, variant, duration = 0.4, delay = 0, yOffset = 16, inView = false, inViewMargin = '-50px' }) {
   const ref = useRef(null)
   const isInView = useInView(ref, { once: true, margin: inViewMargin })
   const defaultVariants = {
-    hidden: { y: yOffset, opacity: 0, filter: `blur(${blur})` },
-    visible: { y: 0, opacity: 1, filter: 'blur(0px)' },
+    hidden: { y: yOffset, opacity: 0 },
+    visible: { y: 0, opacity: 1 },
   }
   const combinedVariants = variant || defaultVariants
   const isVisible = !inView || isInView

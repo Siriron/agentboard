@@ -37,7 +37,7 @@ export default function Layout() {
 
       {/* ── NAVBAR ── */}
       <a href="#main" className="skip-link">Skip to content</a>
-      <header className="hdr" style={{
+      <header className="hdr" data-solid={scrolled || !isLanding} style={{
         background: scrolled || !isLanding ? 'var(--header-bg)' : 'transparent',
         backdropFilter: scrolled || !isLanding ? 'blur(14px)' : 'none',
         WebkitBackdropFilter: scrolled || !isLanding ? 'blur(14px)' : 'none',
