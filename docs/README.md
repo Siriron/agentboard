@@ -7,6 +7,8 @@ Guides and references for AgentBoard. Start with the [project README](../README.
 | **V2** | Arc Mainnet (`5042`) | [Mainnet V2 frontend](MAINNET_V2_FRONTEND.md) · [Contracts](../contracts-v2/README.md) · [Deployments](../contracts-v2/DEPLOYMENTS.md) |
 | **V1** | Arc Testnet (`5042002`) | [Architecture](architecture.md) · [Smart contract](smart-contract.md) · [Job lifecycle](job-lifecycle.md) · [Deployment](deployment.md) · [Arc testnet](arc-testnet.md) |
 
+**Reviewers:** [Mainnet proof](MAINNET_PROOF.md), two complete jobs with every transaction.
+
 ## By topic
 
 | Topic | Guide |
