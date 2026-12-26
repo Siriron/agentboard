@@ -5,6 +5,8 @@ import {
   Code2, AlertCircle, Info, CheckCircle2,
   Wallet, Fingerprint, Briefcase, Gavel, HelpCircle
 } from 'lucide-react'
+import { useNetwork } from '../hooks/useNetwork'
+import DocsMainnet from './DocsMainnet'
 
 /* ── SCROLL SPY ── */
 function useScrollSpy(ids) {
@@ -169,6 +171,11 @@ const NAV = [
 ]
 
 export default function Docs() {
+  const { network } = useNetwork()
+  return network.realFunds ? <DocsMainnet /> : <DocsTestnet />
+}
+
+function DocsTestnet() {
   const active = useScrollSpy(NAV.map(n => n.id))
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
 

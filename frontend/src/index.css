@@ -245,7 +245,7 @@ button:hover .btn-arrow {
 @media (min-width: 480px) { .hdr { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); gap: 12px; } }
 .hdr-nav { display: none; align-items: center; gap: 2px; flex: 1; justify-content: center; min-width: 0; }
 .hdr-burger { display: inline-flex; align-items: center; cursor: pointer; padding: 6px; flex-shrink: 0; }
-@media (min-width: 1120px) { .hdr-nav { display: flex; } .hdr-burger { display: none; } .mobile-panel { display: none !important; } }
+@media (min-width: 1120px) { .hdr-nav { display: flex; } .mobile-panel { display: none !important; } }
 .hdr-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; min-width: 0; }
 .hdr-logo-text { display: inline; }
 .lbl-long, .addr-long { display: none; }
