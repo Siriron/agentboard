@@ -151,6 +151,23 @@ export class MascotScene {
   }
 
   // ── public API ──
+  /** Calls back once the GPU has finished the frames drawn so far and the browser has had two frames to show them. */
+  whenPresented(done: () => void) {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext
+    const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? null
+    gl.flush?.()
+    const started = performance.now(); let cancelled = false, raf = 0
+    const show = () => { raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { if (!cancelled) done() }) }) }
+    const poll = () => {
+      if (cancelled) return
+      const pending = sync && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED
+      if (pending && performance.now() - started < 3000) { raf = requestAnimationFrame(poll); return }
+      if (sync) gl.deleteSync(sync)
+      show()
+    }
+    raf = requestAnimationFrame(poll)
+    return () => { cancelled = true; cancelAnimationFrame(raf) }
+  }
   /** Compile shaders off the main thread where the browser supports it, then allow drawing. Never waits more than 4s. */
   async warm() {
     let timer: ReturnType<typeof setTimeout> | undefined

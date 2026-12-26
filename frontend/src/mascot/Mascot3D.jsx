@@ -23,9 +23,9 @@ async function createEntry(theme) {
   const coarse = window.matchMedia('(pointer: coarse)').matches
   const lowPower = !!(coarse || (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4))
   const canvas = document.createElement('canvas')
-  canvas.style.cssText = 'width:100%;height:100%;display:block'
+  canvas.style.cssText = 'width:100%;height:100%;display:block;opacity:0'
   const entry = { scene: null, canvas, timer: 0, dead: false, onLost: null }
-  entry.scene = new MascotScene({ canvas, theme, reducedMotion: reduced, lowPower, deferRender: true, onContextLost: () => { entry.dead = true; entry.onLost?.() } })
+  entry.scene = new MascotScene({ canvas, theme, reducedMotion: reduced, lowPower, deferRender: true, onContextLost: () => { canvas.style.opacity = '0'; entry.dead = true; entry.onLost?.() } })
   await entry.scene.warm()
   return entry
 }
@@ -54,6 +54,7 @@ async function acquire(theme) {
 function release(e) {
   e.onLost = null
   try { e.scene.stop() } catch { /* ignore */ }
+  e.canvas.style.opacity = '0'
   e.canvas.remove()
   if (e.dead) disposeEntry(e); else park(e)
 }
@@ -73,7 +74,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
   const sceneRef = useRef(null)
   const { resolved } = useTheme()
   const [failed, setFailed] = useState(stillRobot)
-  const [ready, setReady] = useState(() => !!(parked && !parked.dead && !building)) // a parked scene attaches before first paint, so no snapshot is needed
+  const [ready, setReady] = useState(false) // true once the live canvas has a finished frame on screen
   const [attempt, setAttempt] = useState(0) // a lost WebGL context gets two fresh starts before the 2D robot takes over
   const lost = useRef(0)
   const themeRef = useRef(resolved); themeRef.current = resolved
@@ -86,7 +87,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
   // never shows a frame without the robot.
   useLayoutEffect(() => {
     if (stillRobot) return undefined
-    let disposed = false, entry = null, undo = null, raf1 = 0, raf2 = 0
+    let disposed = false, entry = null, undo = null, cancelReveal = null
     const wrap = wrapRef.current, host = hostRef.current
     const setup = e => {
       const scene = e.scene
@@ -137,7 +138,13 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
       const onUp = () => { drag.id = -1; if (drag.on) { drag.on = false; scene.endDrag(); wrap.style.cursor = '' } scene.setPointer(0, 0) }
       wrap.addEventListener('pointerdown', onDown); wrap.addEventListener('pointermove', onDrag, { passive: true })
       wrap.addEventListener('pointerup', onUp); wrap.addEventListener('pointercancel', onUp)
+      // Reloading or leaving the page: swap back to the snapshot before the browser drops the canvas contents.
+      const onHide = () => { e.canvas.style.opacity = '0'; setReady(false) }
+      const onShow = ev => { if (ev.persisted) reveal() }
+      const reveal = () => { cancelReveal?.(); cancelReveal = scene.whenPresented(() => { if (!disposed) { e.canvas.style.opacity = '1'; setReady(true) } }) }
+      window.addEventListener('pagehide', onHide); window.addEventListener('beforeunload', onHide); window.addEventListener('pageshow', onShow)
       undo = () => {
+        window.removeEventListener('pagehide', onHide); window.removeEventListener('beforeunload', onHide); window.removeEventListener('pageshow', onShow)
         ro.disconnect(); io.disconnect()
         document.removeEventListener('visibilitychange', update)
         if (onMove) window.removeEventListener('pointermove', onMove)
@@ -147,8 +154,8 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
         wrap.style.cursor = ''; scene.endDrag(); scene.setPointer(0, 0)
       }
       update()
-      // The poster fades out only after the live robot has really been painted (two frames), so the hand-over never shows a gap.
-      raf1 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(() => { if (!disposed) setReady(true) }) })
+      // The canvas appears and the snapshot fades out only after the GPU has finished the first frame.
+      reveal()
     }
     const fail = err => {
       console.warn('[mascot] WebGL unavailable, using 2D fallback:', err)
@@ -167,7 +174,7 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
     } catch (err) { fail(err) }
     return () => {
       disposed = true
-      cancelAnimationFrame(raf1); cancelAnimationFrame(raf2)
+      cancelReveal?.()
       undo?.(); sceneRef.current = null
       if (entry) release(entry)
     }

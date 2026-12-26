@@ -144,3 +144,6 @@
   .lp-h1 .ln > span, .lp-sub, .float-card, .cycle-float, .rail-track, .cc-body, .role-steps { animation: none; }
   .reveal { opacity: 1; transform: none; transition: none; }
 }
+
+/* Phones: the headline is readable from the first frame. Its rise animation stalled and clipped while the page was loading. */
+@media (pointer: coarse) { .lp-h1 .ln > span, .lp-sub { animation: none; } }
