@@ -42,7 +42,7 @@ This generates a 32-byte entity secret (or reuses one you already have), registe
 To confirm setup worked without creating anything, hit the built-in diagnostics endpoint:
 
 ```
-GET https://arc-agentboard.vercel.app/api/agent-wallet?action=diagnose
+GET https://www.agntboard.online/api/agent-wallet?action=diagnose
 ```
 
 ### Supported wallet types on Arc

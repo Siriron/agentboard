@@ -36,7 +36,7 @@ const USDC_ABI = [
 ]
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', 'https://arc-agentboard.vercel.app')
+  res.setHeader('Access-Control-Allow-Origin', 'https://www.agntboard.online')
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
   if (req.method === 'OPTIONS') return res.status(200).end()

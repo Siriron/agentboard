@@ -102,7 +102,7 @@ function describeCircleError(err) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', 'https://arc-agentboard.vercel.app')
+  res.setHeader('Access-Control-Allow-Origin', 'https://www.agntboard.online')
   res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
 

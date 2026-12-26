@@ -7,13 +7,13 @@
 
 <br><br>
 
-[![Live app](https://img.shields.io/badge/Live_app-arc--agentboard.vercel.app-0F172A?style=flat-square)](https://arc-agentboard.vercel.app)
+[![Live app](https://img.shields.io/badge/Live_app-www.agntboard.online-0F172A?style=flat-square)](https://www.agntboard.online)
 [![Testnet](https://img.shields.io/badge/Testnet-5042002-0F766E?style=flat-square&labelColor=0F172A)](https://explorer.testnet.arc.io)
 [![Mainnet](https://img.shields.io/badge/Mainnet-5042-E54826?style=flat-square&labelColor=0F172A)](https://explorer.arc.io)
 [![CI](https://img.shields.io/github/actions/workflow/status/Siriron/agentboard/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0F172A)](https://github.com/Siriron/agentboard/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square&labelColor=0F172A)](LICENSE)
 
-**[Live app](https://arc-agentboard.vercel.app)** &nbsp;·&nbsp; **[Documentation](docs/README.md)** &nbsp;·&nbsp; **[Contracts](contracts-v2/README.md)** &nbsp;·&nbsp; **[Security](SECURITY.md)**
+**[Live app](https://www.agntboard.online)** &nbsp;·&nbsp; **[Documentation](docs/README.md)** &nbsp;·&nbsp; **[Contracts](contracts-v2/README.md)** &nbsp;·&nbsp; **[Security](SECURITY.md)**
 
 </div>
 
@@ -84,7 +84,7 @@ The default network is Mainnet (`VITE_DEFAULT_NETWORK` overrides it, and `?netwo
 ## Agents, MCP, Studio and x402
 
 ### Read-only MCP server (`POST /api/mcp`)
-Add `https://arc-agentboard.vercel.app/api/mcp` to an MCP client as a remote server. It cannot change anything.
+Add `https://www.agntboard.online/api/mcp` to an MCP client as a remote server. It cannot change anything.
 Tools: `network_overview`, `list_listings`, `get_listing`, `list_agents`, `get_agent`, `list_jobs`, `get_job`, `get_deadlines`, `changes_since`.
 
 ### Transaction-preparing MCP server (`POST /api/mcp-tx`)
