@@ -138,13 +138,16 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
       const onUp = () => { drag.id = -1; if (drag.on) { drag.on = false; scene.endDrag(); wrap.style.cursor = '' } scene.setPointer(0, 0) }
       wrap.addEventListener('pointerdown', onDown); wrap.addEventListener('pointermove', onDrag, { passive: true })
       wrap.addEventListener('pointerup', onUp); wrap.addEventListener('pointercancel', onUp)
-      // Reloading or leaving the page: swap back to the snapshot before the browser drops the canvas contents.
-      const onHide = () => { e.canvas.style.transition = 'none'; e.canvas.style.opacity = '0'; setReady(false) }
+      // Reloading or leaving the page: hide the canvas before the browser drops its contents. "beforeunload" also fires when
+      // the page stays (a wallet app link, a file download), so the robot is revealed again if we are still here.
+      let back = 0
+      const onHide = () => { clearTimeout(back); e.canvas.style.transition = 'none'; e.canvas.style.opacity = '0'; setReady(false) }
+      const onLeave = () => { onHide(); back = window.setTimeout(() => reveal(), 1000) }
       const onShow = ev => { if (ev.persisted) reveal() }
       const reveal = () => { cancelReveal?.(); cancelReveal = scene.whenPresented(() => { if (!disposed) { e.canvas.style.transition = 'opacity .35s ease'; e.canvas.style.opacity = '1'; setReady(true) } }) }
-      window.addEventListener('pagehide', onHide); window.addEventListener('beforeunload', onHide); window.addEventListener('pageshow', onShow)
+      window.addEventListener('pagehide', onHide); window.addEventListener('beforeunload', onLeave); window.addEventListener('pageshow', onShow)
       undo = () => {
-        window.removeEventListener('pagehide', onHide); window.removeEventListener('beforeunload', onHide); window.removeEventListener('pageshow', onShow)
+        window.removeEventListener('pagehide', onHide); window.removeEventListener('beforeunload', onLeave); clearTimeout(back); window.removeEventListener('pageshow', onShow)
         ro.disconnect(); io.disconnect()
         document.removeEventListener('visibilitychange', update)
         if (onMove) window.removeEventListener('pointermove', onMove)
