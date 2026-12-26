@@ -106,7 +106,7 @@ export default function NetworkHome({ target }) {
               ? <Link to="/docs" className="btn btn-secondary">Read the docs</Link>
               : <>
                   {net.features?.faucet && <a href={net.features.faucet} target="_blank" rel="noreferrer" className="btn btn-test">Get test USDC <ArrowUpRight size={14} aria-hidden /></a>}
-                  <Link to="/mainnet" className="btn btn-secondary">Open Mainnet</Link>
+                  <Link to="/board" className="btn btn-secondary">Open Testnet</Link>
                 </>}
           </div>
         </div>
