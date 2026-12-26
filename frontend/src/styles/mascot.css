@@ -82,8 +82,4 @@
 .mascot-poster.is-gone { opacity: 0; }
 /* The float freezes (never resets) while the poster fades, so it does not jump or fight the live robot's own float. */
 @media (prefers-reduced-motion: no-preference) { .mascot-poster { animation: poster-float 4.2s ease-in-out infinite; } .mascot-poster.is-gone { animation-play-state: paused; } }
-/* Compositor-only animations, so they keep running while the main thread is busy building the scene. */
-.mascot-blink { opacity: 0; }
-@media (prefers-reduced-motion: no-preference) { .mascot-blink { animation: poster-float 4.2s ease-in-out infinite, poster-blink 1.8s linear .25s infinite; } }
-@keyframes poster-blink { 0%, 8% { opacity: 1; } 8.1%, 100% { opacity: 0; } }
-@keyframes poster-float { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-9px); } }
+@keyframes poster-float { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-5px); } }

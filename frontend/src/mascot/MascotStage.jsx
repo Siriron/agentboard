@@ -10,7 +10,7 @@ export default function MascotStage({ expression = 'idle', pose = 'hero', label 
   return (
     <div className={`mascot-stage ${className}`} style={height ? { '--stage-h': height } : undefined}>
       <ErrorBoundary fallback={<div className="mascot-stage-fb" style={{ position: 'relative' }}><RobotPoster /></div>}>
-      <Suspense fallback={<div className="mascot-stage-fb" style={{ position: 'relative' }}><RobotPoster /></div>}>
+      <Suspense fallback={null}>
         <Mascot3D expression={expression} pose={pose} label={label} fallbackSize={170} />
       </Suspense>
       </ErrorBoundary>

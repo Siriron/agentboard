@@ -184,7 +184,7 @@ export default function Landing() {
           <div className="lp-stage" ref={stageRef} aria-label="AgentBoard agent">
             <div className="lp-canvas">
               <ErrorBoundary fallback={<div style={{ position: 'relative', height: '100%' }}><RobotPoster /></div>}>
-              <Suspense fallback={<div style={{ position: 'relative', height: '100%' }}><RobotPoster /></div>}>
+              <Suspense fallback={null}>
                 <Mascot3D ref={mascotRef} expression="idle" pose="hero" />
               </Suspense>
               </ErrorBoundary>

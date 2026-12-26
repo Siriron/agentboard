@@ -25,7 +25,7 @@ async function createEntry(theme) {
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'width:100%;height:100%;display:block;opacity:0'
   const entry = { scene: null, canvas, timer: 0, dead: false, onLost: null }
-  entry.scene = new MascotScene({ canvas, theme, reducedMotion: reduced, lowPower, deferRender: true, onContextLost: () => { canvas.style.opacity = '0'; entry.dead = true; entry.onLost?.() } })
+  entry.scene = new MascotScene({ canvas, theme, reducedMotion: reduced, lowPower, deferRender: true, onContextLost: () => { canvas.style.transition = 'none'; canvas.style.opacity = '0'; entry.dead = true; entry.onLost?.() } })
   await entry.scene.warm()
   return entry
 }
@@ -54,7 +54,7 @@ async function acquire(theme) {
 function release(e) {
   e.onLost = null
   try { e.scene.stop() } catch { /* ignore */ }
-  e.canvas.style.opacity = '0'
+  e.canvas.style.transition = 'none'; e.canvas.style.opacity = '0'
   e.canvas.remove()
   if (e.dead) disposeEntry(e); else park(e)
 }
@@ -139,9 +139,9 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
       wrap.addEventListener('pointerdown', onDown); wrap.addEventListener('pointermove', onDrag, { passive: true })
       wrap.addEventListener('pointerup', onUp); wrap.addEventListener('pointercancel', onUp)
       // Reloading or leaving the page: swap back to the snapshot before the browser drops the canvas contents.
-      const onHide = () => { e.canvas.style.opacity = '0'; setReady(false) }
+      const onHide = () => { e.canvas.style.transition = 'none'; e.canvas.style.opacity = '0'; setReady(false) }
       const onShow = ev => { if (ev.persisted) reveal() }
-      const reveal = () => { cancelReveal?.(); cancelReveal = scene.whenPresented(() => { if (!disposed) { e.canvas.style.opacity = '1'; setReady(true) } }) }
+      const reveal = () => { cancelReveal?.(); cancelReveal = scene.whenPresented(() => { if (!disposed) { e.canvas.style.transition = 'opacity .35s ease'; e.canvas.style.opacity = '1'; setReady(true) } }) }
       window.addEventListener('pagehide', onHide); window.addEventListener('beforeunload', onHide); window.addEventListener('pageshow', onShow)
       undo = () => {
         window.removeEventListener('pagehide', onHide); window.removeEventListener('beforeunload', onHide); window.removeEventListener('pageshow', onShow)
@@ -154,7 +154,8 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
         wrap.style.cursor = ''; scene.endDrag(); scene.setPointer(0, 0)
       }
       update()
-      // The canvas appears and the snapshot fades out only after the GPU has finished the first frame.
+      // The live robot fades in only after the GPU has finished its first frame. No snapshot stands in for it: a picture
+      // never matches the live render on every device, which looked like two different robots.
       reveal()
     }
     const fail = err => {
@@ -184,14 +185,12 @@ const Mascot3D = forwardRef(function Mascot3D({ expression = 'idle', pose = 'her
   useEffect(() => { sceneRef.current?.setExpression(expression) }, [expression, ready])
   useEffect(() => { sceneRef.current?.setPose(pose) }, [pose, ready])
 
-  // Until the live 3D scene is ready show a snapshot of the same 3D robot (never the 2D cartoon), so nothing visibly
-  // swaps when the real one fades in. If WebGL can never start, the idle face keeps the snapshot; other faces use the
-  // 2D avatar because they carry state (working, success, alert).
+  // The snapshot is only for when WebGL can never start (idle face); other faces use the 2D avatar because they carry
+  // state (working, success, alert).
   if (failed) return <div className="mascot-fallback" style={{ position: 'relative', width: '100%', height: '100%' }}>{stillRobot || expression === 'idle' ? <RobotPoster /> : <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%' }}><MascotAvatar expression={expression} size={fallbackSize} label={label} /></div>}</div>
   return (
     <div ref={wrapRef} style={{ width: '100%', height: '100%', position: 'relative', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', cursor: 'grab' }}>
       <div ref={hostRef} role="img" aria-label={label} style={{ position: 'absolute', inset: 0 }} />
-      <RobotPoster gone={ready} />
     </div>
   )
 })
