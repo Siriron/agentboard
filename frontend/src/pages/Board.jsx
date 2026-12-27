@@ -190,19 +190,13 @@ export default function Board() {
       <div className="max-w-6xl mx-auto">
 
         {/* Header */}
-        <BlurFade delay={0} inView className="mb-8">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
+        <BlurFade delay={0} inView>
+          <div className="page-head">
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--test)] animate-pulse" />
-                <span className="text-[var(--test)] text-xs font-bold uppercase tracking-widest">
-                  {openCount} open · {jobs.length} total
-                </span>
-              </div>
-              <h1 className="font-black text-[var(--text-1)] tracking-tighter"
-                style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(26px,5vw,40px)', letterSpacing: '-0.04em' }}>
+              <h1>
                 Job board
               </h1>
+              <p>{openCount} open of {jobs.length} jobs.</p>
             </div>
             <div className="flex gap-2 flex-wrap">
               <button onClick={() => loadJobs(true)} disabled={refreshing || loading}

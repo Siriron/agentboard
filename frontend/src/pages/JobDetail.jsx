@@ -536,7 +536,7 @@ await client.createContractExecutionTransaction({
                 <div className="flex flex-col gap-3">
                   {[
                     { label: 'Job ID', value: `#${id}`, mono: true },
-                    { label: 'Client', value: formatAddress(core.client), link: `https://testnet.arcscan.app/address/${core.client}` },
+                    { label: 'Buyer', value: formatAddress(core.client), link: `https://testnet.arcscan.app/address/${core.client}` },
                     { label: 'Network', value: 'Arc Testnet · 5042002', mono: true },
                     { label: 'Memo', value: buildMemo('job', id), mono: true },
                   ].map(({ label, value, mono, link }) => (

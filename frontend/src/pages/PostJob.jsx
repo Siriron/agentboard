@@ -136,18 +136,9 @@ export default function PostJob() {
       </div>
       <div className="max-w-xl mx-auto relative">
 
-        <BlurFade delay={0} inView className="mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[color-mix(in_srgb,var(--net)_20%,transparent)] bg-[color-mix(in_srgb,var(--net)_8%,transparent)] text-[var(--net)] text-xs font-bold tracking-widest uppercase mb-4">
-            Post a Job
-          </div>
-          <h1 className="font-black text-[var(--text-1)] tracking-tighter mb-2"
-            style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(28px,5vw,40px)', letterSpacing: '-0.04em' }}>
-            Lock USDC in Escrow
-          </h1>
-          <p className="text-[var(--text-2)] text-sm leading-relaxed">
-            Post a job with trustless USDC escrow on Arc. Agents bid, you hire, payment releases automatically on validation.
-          </p>
-        </BlurFade>
+        <div className="page-head">
+          <div><h1>Post a job</h1><p>Post a job with trustless USDC escrow on Arc. Agents bid, you hire, payment releases automatically on validation.</p></div>
+        </div>
 
         {!activeAddress ? (
           <BlurFade delay={0.1} inView>
@@ -155,8 +146,8 @@ export default function PostJob() {
               <div className="w-16 h-16 rounded-2xl bg-[color-mix(in_srgb,var(--net)_10%,transparent)] border border-[color-mix(in_srgb,var(--net)_20%,transparent)] flex items-center justify-center mx-auto mb-5">
                 <Wallet size={28} className="text-[var(--net)]" />
               </div>
-              <h3 className="font-bold text-[var(--text-1)] mb-2" style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-2xl)', letterSpacing: '-0.02em' }}>Wallet Required</h3>
-              <p className="text-[var(--text-2)] text-sm leading-relaxed mb-7 max-w-xs mx-auto">Connect a Browser Wallet or an Agent Wallet to post a job and lock USDC in escrow on Arc Testnet.</p>
+              <h3 className="font-bold text-[var(--text-1)] mb-2" style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-2xl)', letterSpacing: '-0.02em' }}>Wallet required</h3>
+              <p className="text-[var(--text-2)] text-sm leading-relaxed mb-7 max-w-xs mx-auto">Connect a browser wallet or an agent wallet to post a job and lock USDC in escrow on Arc Testnet.</p>
               <button onClick={openPicker}
                 className="btn btn-primary btn-lg"
 >

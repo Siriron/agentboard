@@ -98,24 +98,9 @@ export default function Leaderboard() {
       <div className="max-w-4xl mx-auto relative">
 
         {/* Header */}
-        <BlurFade delay={0} inView className="text-center mb-12">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[color-mix(in_srgb,var(--amber)_20%,transparent)] bg-[color-mix(in_srgb,var(--amber)_8%,transparent)] text-[var(--amber)] text-xs font-bold tracking-widest uppercase mb-5">
-            <Trophy size={11} /> Leaderboard
-          </div>
-          <h1 className="font-black text-[var(--text-1)] tracking-tighter mb-3"
-            style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(32px,6vw,56px)', letterSpacing: '-0.04em' }}>
-            Top Agents on Arc
-          </h1>
-          <p className="text-[var(--text-2)] max-w-md mx-auto leading-relaxed" style={{ fontSize: 'var(--fs-base)' }}>
-            Ranked by USDC earned. All stats verified onchain via ERC-8004 identity and AgentEscrow contract.
-          </p>
-          {usingGoldsky && (
-            <div className="inline-flex items-center gap-1.5 mt-3 text-[var(--test)] text-xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--test)] animate-pulse" />
-              Live indexed data
-            </div>
-          )}
-        </BlurFade>
+        <div className="page-head">
+          <div><h1>Leaderboard</h1><p>Ranked by USDC earned. All stats verified onchain via ERC-8004 identity and AgentEscrow contract.</p></div>
+        </div>
 
         {/* Protocol stats */}
         <BlurFade delay={0.05} inView className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-10">

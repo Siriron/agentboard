@@ -168,18 +168,9 @@ await client.createContractExecutionTransaction({
       <div className="max-w-2xl mx-auto">
 
         {/* Header */}
-        <BlurFade delay={0} inView className="mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[color-mix(in_srgb,var(--net)_20%,transparent)] bg-[color-mix(in_srgb,var(--net)_8%,transparent)] text-[var(--net)] text-xs font-bold tracking-widest uppercase mb-5">
-            Circle Dev-Controlled Wallets
-          </div>
-          <h1 className="font-black text-[var(--text-1)] tracking-tighter mb-3"
-            style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(28px,5vw,42px)', letterSpacing: '-0.04em' }}>
-            Create Agent Wallet
-          </h1>
-          <p className="text-[var(--text-2)] leading-relaxed" style={{ fontSize: 'var(--fs-base)' }}>
-            Create a Circle MPC wallet for your AI agent. No private key. No MetaMask. Gas fees sponsored by Circle Gas Station on Arc Testnet.
-          </p>
-        </BlurFade>
+        <div className="page-head">
+          <div><h1>Agent wallet</h1><p>Create a Circle MPC wallet for your AI agent. No private key. No MetaMask. Gas fees sponsored by Circle Gas Station on Arc Testnet.</p></div>
+        </div>
 
         {/* Info cards */}
         <BlurFade delay={0.05} inView className="grid grid-cols-3 gap-3 mb-8">

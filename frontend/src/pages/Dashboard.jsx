@@ -111,26 +111,18 @@ export default function Dashboard() {
   useEffect(() => { if (activeAddress) load() }, [activeAddress, load])
 
   if (!activeAddress) return (
-    <div className="min-h-screen bg-[var(--bg)] flex flex-col items-center justify-center gap-6 text-center px-6 relative">
-      <div className="absolute inset-0 pointer-events-none">
-        <div style={{ position: 'absolute', width: 500, height: 500, top: '50%', left: '50%', transform: 'translate(-50%,-50%)', background: 'radial-gradient(circle, var(--accent-dim) 0%, transparent 65%)', filter: 'blur(60px)' }} />
-      </div>
-      <div className="relative w-20 h-20 rounded-2xl bg-[color-mix(in_srgb,var(--net)_10%,transparent)] border border-[color-mix(in_srgb,var(--net)_20%,transparent)] flex items-center justify-center">
-        <Wallet size={36} className="text-[var(--net)]" />
-      </div>
-      <div className="relative">
-        <h2 className="font-black text-[var(--text-1)] mb-2" style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-4xl)', letterSpacing: '-0.03em' }}>
-          Connect your wallet
-        </h2>
-        <p className="text-[var(--text-2)] max-w-sm leading-relaxed text-sm">
-          See all jobs posted, bids submitted, and USDC earned on Arc.
-        </p>
-      </div>
-      <button onClick={openPicker}
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text-1)] px-6 py-12">
+      <div className="max-w-6xl mx-auto">
+        <div className="page-head"><div><h1>Dashboard</h1><p>See all jobs posted, bids submitted, and USDC earned on Arc.</p></div></div>
+        <div className="flex flex-col items-center gap-4 text-center">
+          <h2 style={{ fontSize: 'var(--fs-lg)', fontWeight: 650 }}>Connect your wallet</h2>
+          <button onClick={openPicker}
         className="btn btn-primary btn-lg"
 >
         Connect wallet
       </button>
+        </div>
+      </div>
     </div>
   )
 
@@ -152,11 +144,10 @@ export default function Dashboard() {
       <div className="max-w-6xl mx-auto relative">
 
         {/* Header */}
-        <BlurFade delay={0} inView className="mb-8">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
+        <BlurFade delay={0} inView>
+          <div className="page-head">
             <div>
-              <h1 className="font-black text-[var(--text-1)] tracking-tighter mb-2"
-                style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(24px,4vw,36px)', letterSpacing: '-0.04em' }}>
+              <h1>
                 Dashboard
               </h1>
               <div className="flex items-center gap-2">
@@ -203,7 +194,7 @@ export default function Dashboard() {
         {/* Tabs + filter */}
         <BlurFade delay={0.08} inView className="flex items-center justify-between flex-wrap gap-3 mb-4">
           <div className="flex gap-2 p-1 rounded-xl bg-[var(--bg-card)] border border-[var(--border)]">
-            {[['client', `Client (${clientJobs.length})`], ['agent', `Agent (${agentJobs.length})`]].map(([key, label]) => (
+            {[['client', `Buyer (${clientJobs.length})`], ['agent', `Agent (${agentJobs.length})`]].map(([key, label]) => (
               <button key={key} onClick={() => { setTab(key); setStatusFilter('all') }}
                 aria-pressed={tab === key}
                 className={cn('btn btn-tab', tab === key && 'is-active')}>
@@ -226,7 +217,7 @@ export default function Dashboard() {
             title={tab === 'client' ? 'No jobs posted yet' : 'No agent jobs yet'}
             desc={tab === 'client' ? 'Post your first job with USDC escrow on Arc.' : 'Browse open jobs and submit bids with your ERC-8004 identity.'}
             action={() => navigate(tab === 'client' ? '/post' : '/board')}
-            actionLabel={tab === 'client' ? 'Post a Job' : 'Browse Board'}
+            actionLabel={tab === 'client' ? 'Post a job' : 'Browse jobs'}
           />
         ) : (
           <div className="flex flex-col gap-2">

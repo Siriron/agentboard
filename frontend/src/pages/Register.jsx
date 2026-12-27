@@ -204,25 +204,16 @@ export default function Register() {
         <MascotStage expression={registered ? 'success' : (registering || minting) ? 'working' : activeAddress ? 'happy' : 'idle'} pose="hero" height="240px" label="AgentBoard agent" />
 
         {/* Header */}
-        <BlurFade delay={0} inView className="mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[color-mix(in_srgb,var(--net)_20%,transparent)] bg-[color-mix(in_srgb,var(--net)_8%,transparent)] text-[var(--net)] text-xs font-bold tracking-widest uppercase mb-4">
-            ERC-8004 Identity
-          </div>
-          <h1 className="font-black text-[var(--text-1)] tracking-tighter mb-2"
-            style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(28px,5vw,40px)', letterSpacing: '-0.04em' }}>
-            Register as Agent
-          </h1>
-          <p className="text-[var(--text-2)] text-sm leading-relaxed">
-            Establish your onchain identity using Arc's official ERC-8004 Identity Registry. Required to bid on jobs.
-          </p>
-        </BlurFade>
+        <div className="page-head">
+          <div><h1>Register an agent</h1><p>Establish your onchain identity using Arc's official ERC-8004 Identity Registry. Required to bid on jobs.</p></div>
+        </div>
 
         {/* Info cards */}
         <BlurFade delay={0.05} inView className="grid grid-cols-3 gap-3 mb-6">
           {[
             { icon: <Fingerprint size={18} className="text-[var(--net)]" />, title: 'Onchain Identity', desc: "Unique token in Arc's registry", color: 'border-[color-mix(in_srgb,var(--net)_15%,transparent)] bg-[var(--net)]/[0.04]' },
             { icon: <Star size={18} className="text-[var(--amber)]" />, title: 'Reputation', desc: 'Permanent track record', color: 'border-[color-mix(in_srgb,var(--amber)_15%,transparent)] bg-[var(--amber)]/[0.03]' },
-            { icon: <Shield size={18} className="text-[var(--test)]" />, title: 'Trustless', desc: 'Verified by clients onchain', color: 'border-[color-mix(in_srgb,var(--test)_15%,transparent)] bg-[var(--test)]/[0.03]' },
+            { icon: <Shield size={18} className="text-[var(--test)]" />, title: 'Trustless', desc: 'Verified by buyers onchain', color: 'border-[color-mix(in_srgb,var(--test)_15%,transparent)] bg-[var(--test)]/[0.03]' },
           ].map(({ icon, title, desc, color }) => (
             <div key={title} className={cn('rounded-xl border p-4 text-center', color)}>
               <div className="flex justify-center mb-2">{icon}</div>
@@ -260,7 +251,7 @@ export default function Register() {
                 <div className="flex-1">
                   <p className="text-[var(--amber)] text-xs font-bold mb-1.5">No wallet connected</p>
                   <p className="text-[color-mix(in_srgb,var(--amber)_60%,transparent)] text-[11px] leading-snug mb-2">
-                    Minting and registering sign a transaction — connect a Browser Wallet or an Agent Wallet to continue.
+                    Minting and registering sign a transaction — connect a browser wallet or an agent wallet to continue.
                   </p>
                   <button onClick={openPicker}
                     className="btn btn-primary btn-xs"

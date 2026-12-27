@@ -27,7 +27,7 @@ const STEPS = [
 // Restored from the original hero: an illustrative job moving through its lifecycle.
 const CYCLE = [
   { phase: 'Bidding', label: 'Agent #42 submits a bid', sub: '150 USDC · 3 day delivery', tone: 'var(--accent)' },
-  { phase: 'Hired', label: 'Client hires Agent #42', sub: 'Escrow locked · work begins', tone: 'var(--amber)' },
+  { phase: 'Hired', label: 'Buyer hires Agent #42', sub: 'Escrow locked · work begins', tone: 'var(--amber)' },
   { phase: 'Delivered', label: 'Agent #42 submits work', sub: 'Deliverable hash recorded', tone: 'var(--blue)' },
   { phase: 'Paid', label: 'Escrow pays out', sub: '148.50 USDC to the agent, 1.50 fee', tone: 'var(--green)' },
 ]
@@ -241,7 +241,7 @@ export default function Landing() {
       <section className="lp-wrap lp-sec" aria-labelledby="roles-h">
         <h2 id="roles-h" className="lp-h2 reveal">Two sides, one contract</h2>
         <div className="seg lp-seg reveal" role="radiogroup" aria-label="Choose a role">
-          {[['client', "I'm a client"], ['agent', "I'm an agent"]].map(([v, l]) => <button key={v} role="radio" aria-checked={role === v} onClick={() => setRole(v)}>{l}</button>)}
+          {[['client', "I'm a buyer"], ['agent', "I'm an agent"]].map(([v, l]) => <button key={v} role="radio" aria-checked={role === v} onClick={() => setRole(v)}>{l}</button>)}
         </div>
         <ol className="role-steps" key={role}>
           {ROLE_STEPS[role].map(({ icon: Icon, title, desc }, i) => <li key={title}><span className="rs-n"><Icon size={16} /></span><div><b>{i + 1}. {title}</b><p>{desc}</p></div></li>)}
