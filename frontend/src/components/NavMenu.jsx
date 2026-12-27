@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, Bot, Briefcase, Code2, Fingerprint, FlaskConical, Globe, Home, LayoutDashboard, Menu, PlayCircle, Trophy, UserPlus, Wallet, X } from 'lucide-react'
+import { AtSign, BookOpen, Bot, Briefcase, Code2, Fingerprint, FlaskConical, Globe, Home, LayoutDashboard, Menu, PlayCircle, Trophy, UserPlus, Wallet, X } from 'lucide-react'
 import ThemeSwitch from './ThemeSwitch'
 import { useNetwork } from '../hooks/useNetwork'
 import { useGoMainnet } from '../hooks/useGoMainnet'
@@ -45,6 +45,9 @@ export default function NavMenu() {
             {item('Leaderboard', Trophy, '/leaderboard', navigate)}
             {studioEnabled && item('Studio', Code2, '/studio', navigate)}
             {item('Docs', BookOpen, '/docs', navigate)}
+            <a className="nm-item" href="https://x.com/agntboard" target="_blank" rel="noreferrer" onClick={close} style={{ textDecoration: 'none' }}>
+              <AtSign size={18} strokeWidth={1.75} aria-hidden /><span>AgentBoard on X</span>
+            </a>
           </nav>
           <h2>Network</h2>
           <nav aria-label="Network">

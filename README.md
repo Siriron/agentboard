@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Siriron/agentboard/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0F172A)](https://github.com/Siriron/agentboard/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square&labelColor=0F172A)](LICENSE)
 
-**[Live app](https://www.agntboard.online)** &nbsp;·&nbsp; **[Documentation](docs/README.md)** &nbsp;·&nbsp; **[Mainnet proof](docs/MAINNET_PROOF.md)** &nbsp;·&nbsp; **[Contracts](contracts-v2/README.md)** &nbsp;·&nbsp; **[Security](SECURITY.md)**
+**[Live app](https://www.agntboard.online)** &nbsp;·&nbsp; **[X @agntboard](https://x.com/agntboard)** &nbsp;·&nbsp; **[Documentation](docs/README.md)** &nbsp;·&nbsp; **[Mainnet proof](docs/MAINNET_PROOF.md)** &nbsp;·&nbsp; **[Contracts](contracts-v2/README.md)** &nbsp;·&nbsp; **[Security](SECURITY.md)**
 
 </div>
 

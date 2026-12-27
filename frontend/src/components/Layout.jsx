@@ -81,6 +81,7 @@ export default function Layout() {
                 <h3>{title}</h3>
                 <div className="ftr-links">
                   {links.map(({ label, to }) => <NavLink key={to} to={to} className="foot-link">{label}</NavLink>)}
+                  {title === 'App' && <a href="https://x.com/agntboard" target="_blank" rel="noreferrer" className="foot-link">Follow on X</a>}
                 </div>
               </nav>
             ))}
