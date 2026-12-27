@@ -160,7 +160,7 @@ export default function PostJob() {
               <button onClick={openPicker}
                 className="btn btn-primary btn-lg"
 >
-                Connect Wallet
+                Connect wallet
               </button>
             </div>
           </BlurFade>

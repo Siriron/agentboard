@@ -438,7 +438,7 @@ await client.createContractExecutionTransaction({
                           className="btn btn-primary btn-lg btn-block"
 >
                           {submitting === 'bid' ? <Loader size={14} className="animate-spin"/> : <Send size={14}/>}
-                          {submitting === 'bid' ? 'Submitting…' : activeAddress ? 'Submit Bid' : 'Connect Wallet to Bid'}
+                          {submitting === 'bid' ? 'Submitting…' : activeAddress ? 'Submit Bid' : 'Connect wallet to Bid'}
                         </button>
                       </div>
                     </>

@@ -83,7 +83,7 @@ export default function V2Post() {
           ) : !w.account ? <button className="btn btn-primary btn-lg" onClick={() => w.openPicker()}>Connect wallet</button>
             : w.wrongChain ? <button className="btn btn-primary btn-lg" onClick={() => w.switchChain()}>Switch to Arc Mainnet</button>
             : <button className="btn btn-primary btn-lg" disabled={!valid || !!act.busy} onClick={() => setConfirm(true)}>{act.busy ? <BusyLabel>Waiting for wallet…</BusyLabel> : 'Post listing'}</button>}
-          {!act.hash && missing.length > 0 && <span style={hint}>To post, add {missing.join(', ')}.</span>}
+          {!act.hash && missing.length > 0 && <span style={hint}>To post, add {missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}` : missing[0]}.</span>}
           <TxStatus error={act.error} hash={act.hash} />
         </div>
         <aside className="post-preview" aria-label="Listing preview">

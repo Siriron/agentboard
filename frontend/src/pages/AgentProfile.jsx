@@ -1,3 +1,4 @@
+import { categoryLabel } from '../components/Select'
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { getPublicClient, CONTRACT_ADDRESS, CONTRACT_ABI, formatUSDC, formatDate, formatAddress } from '../lib/arc'
@@ -196,7 +197,7 @@ export default function AgentProfile() {
                             </div>
                             <p className="font-semibold text-[var(--text-1)] text-sm truncate group-hover:text-[var(--net)] transition-colors"
                               style={{ fontFamily: 'var(--font-display)' }}>{meta.title}</p>
-                            <p className="text-[var(--text-2)] text-xs mt-0.5">{meta.category} · Due {formatDate(core.deadline)}</p>
+                            <p className="text-[var(--text-2)] text-xs mt-0.5">{categoryLabel(meta.category)} · Due {formatDate(core.deadline)}</p>
                           </div>
                           <div className="text-right shrink-0">
                             <div className={cn('font-bold text-sm', sn === 3 ? 'text-[var(--test)]' : 'text-[var(--text-2)]')}

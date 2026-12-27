@@ -56,7 +56,7 @@ export default function WalletPickerModal() {
         }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 22px 14px' }}>
           <div>
-            <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 'var(--fs-xl)', letterSpacing: '-0.02em', color: 'var(--text-1)', margin: 0 }}>Connect Wallet</h3>
+            <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 'var(--fs-xl)', letterSpacing: '-0.02em', color: 'var(--text-1)', margin: 0 }}>Connect wallet</h3>
             {getActiveNetwork().realFunds && <p style={{ margin: '4px 0 0', fontSize: 'var(--fs-xs)', color: 'var(--text-2)' }}>Arc Mainnet uses real USDC. Transactions are final.</p>}
             <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-1)', opacity: 0.45, margin: '4px 0 0' }}>Choose how you want to sign transactions</p>
           </div>

@@ -1,3 +1,4 @@
+import { categoryLabel } from '../../components/Select'
 import { useState } from 'react'
 import Select from '../../components/Select'
 import { useQuery } from '@tanstack/react-query'
@@ -44,7 +45,7 @@ export default function V2Board() {
             <span className="input-label">Category</span>
             <div className="cat-list" role="group" aria-label="Category">
               {['All', ...CATEGORIES].map(c => (
-                <button key={c} aria-pressed={f.category === c} onClick={() => set({ category: c })}><span>{c}</span><span className="num">{counts(c)}</span></button>
+                <button key={c} aria-pressed={f.category === c} onClick={() => set({ category: c })}><span>{categoryLabel(c)}</span>{q.data && <span className="num">{counts(c)}</span>}</button>
               ))}
             </div>
           </div>

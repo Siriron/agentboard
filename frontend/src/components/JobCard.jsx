@@ -1,3 +1,4 @@
+import { categoryLabel } from './Select'
 import { useNavigate } from 'react-router-dom'
 import { formatUSDC, formatAddress, formatDate, STATUS_LABEL } from '../lib/arc'
 import { Users, Clock, ExternalLink, Code, BarChart2, FileText, Pen, Layout, Server, Search, Tag } from 'lucide-react'
@@ -14,7 +15,7 @@ export default function JobCard({ jobId, core, meta }) {
     <div className={isDemo ? 'card' : 'card is-link'} role={isDemo ? undefined : 'link'} tabIndex={isDemo ? undefined : 0} onKeyDown={e => { if (!isDemo && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navigate(`/job/${jobId}`) } }} onClick={() => !isDemo && navigate(`/job/${jobId}`)} style={{ padding: 24, cursor: isDemo ? 'default' : 'pointer' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <span className={`badge badge-${STATUS_CLASS[sn]||'cancelled'}`}><span className="badge-dot" />{STATUS_LABEL[sn]||'OPEN'}</span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-2xs)', fontWeight: 600, color: 'var(--text-3)', textTransform: 'capitalize' }}>{CAT_ICONS[meta.category]||<Tag size={11}/>}{meta.category}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-2xs)', fontWeight: 600, color: 'var(--text-3)', textTransform: 'capitalize' }}>{CAT_ICONS[meta.category]||<Tag size={11}/>}{categoryLabel(meta.category)}</span>
       </div>
       <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--fs-lg)', marginBottom: 8, lineHeight: 1.3, letterSpacing: '-0.02em', color: 'var(--text-1)' }}>{meta.title}</h3>
       <p style={{ color: 'var(--text-2)', fontSize: 'var(--fs-sm)', lineHeight: 1.55, marginBottom: 18, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{meta.description}</p>

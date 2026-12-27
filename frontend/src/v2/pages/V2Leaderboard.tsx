@@ -69,7 +69,7 @@ export default function V2Leaderboard() {
   const q = useQuery({ queryKey: ['v2', 'leaderboard'], queryFn: load, staleTime: 60_000 })
   return (
     <Page>
-      <PageHead title="Leaderboard" lede="Built from chain data, no indexer. Covers jobs hired through the board in the latest 200 listings. Volume counts only jobs paid out to the seller." />
+      <PageHead title="Leaderboard" lede="Built from onchain data. Covers jobs hired through the board in the latest 200 listings. Volume counts only jobs paid out to the seller." />
       {q.isPending && <Loading what="leaderboard" />}
       {q.isError && <ErrorBox error={q.error} retry={() => q.refetch()} />}
       {q.data && (

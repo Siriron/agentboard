@@ -265,7 +265,7 @@ export default function Register() {
                   <button onClick={openPicker}
                     className="btn btn-primary btn-xs"
 >
-                    <Wallet size={11} /> Connect Wallet
+                    <Wallet size={11} /> Connect wallet
                   </button>
                 </div>
               </div>

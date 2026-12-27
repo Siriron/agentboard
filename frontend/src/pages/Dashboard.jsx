@@ -1,3 +1,4 @@
+import { categoryLabel } from '../components/Select'
 import { useState, useEffect, useCallback } from 'react'
 import Select from '../components/Select'
 import { useWallet } from '../hooks/useWallet'
@@ -128,7 +129,7 @@ export default function Dashboard() {
       <button onClick={openPicker}
         className="btn btn-primary btn-lg"
 >
-        Connect Wallet
+        Connect wallet
       </button>
     </div>
   )
@@ -183,7 +184,7 @@ export default function Dashboard() {
               <button onClick={() => navigate('/post')}
                 className="btn btn-primary btn-sm"
 >
-                <Plus size={12}/> Post Job
+                <Plus size={12}/> Post a job
               </button>
             </div>
           </div>
@@ -243,7 +244,7 @@ export default function Dashboard() {
                           {STATUS_LABEL[sn]}
                         </span>
                         <span className="text-[var(--text-3)] text-[11px]" style={{ fontFamily: 'var(--font-mono)' }}>#{id}</span>
-                        <span className="text-[var(--text-3)] text-[11px]">{meta.category}</span>
+                        <span className="text-[var(--text-3)] text-[11px]">{categoryLabel(meta.category)}</span>
                       </div>
                       <p className="font-semibold text-[var(--text-1)] text-sm truncate group-hover:text-[var(--net)] transition-colors"
                         style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.01em' }}>{meta.title}</p>

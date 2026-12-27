@@ -1,3 +1,4 @@
+import { categoryLabel } from '../components/Select'
 import { useState, useEffect, useCallback } from 'react'
 import Select from '../components/Select'
 import { useNavigate } from 'react-router-dom'
@@ -47,7 +48,7 @@ function JobCard({ job, onClick }) {
           <span className={cn('inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-1 rounded-full border', sm.text, sm.bg)}>
             <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', sm.dot)} />{sm.label}
           </span>
-          <span className="text-[11px] text-[var(--text-2)] bg-[var(--bg-card)] border border-[var(--border)] px-2 py-0.5 rounded-full font-medium">{meta.category}</span>
+          <span className="text-[11px] text-[var(--text-2)] bg-[var(--bg-card)] border border-[var(--border)] px-2 py-0.5 rounded-full font-medium">{categoryLabel(meta.category)}</span>
         </div>
         <ChevronRight size={14} className="text-[var(--text-3)] group-hover:text-[var(--net)] transition-colors shrink-0 mt-0.5" />
       </div>
@@ -200,7 +201,7 @@ export default function Board() {
               </div>
               <h1 className="font-black text-[var(--text-1)] tracking-tighter"
                 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(26px,5vw,40px)', letterSpacing: '-0.04em' }}>
-                Job Board
+                Job board
               </h1>
             </div>
             <div className="flex gap-2 flex-wrap">
@@ -211,7 +212,7 @@ export default function Board() {
               <button onClick={() => navigate('/post')}
                 className="btn btn-primary btn-sm"
 >
-                <Zap size={12} /> Post Job
+                <Zap size={12} /> Post a job
               </button>
             </div>
           </div>
@@ -268,7 +269,7 @@ export default function Board() {
             {CATEGORIES.map(cat => (
               <button key={cat} onClick={() => setCategory(cat)} aria-pressed={category === cat}
                 className="btn btn-chip is-net">
-                {cat}
+                {categoryLabel(cat)}
               </button>
             ))}
           </div>

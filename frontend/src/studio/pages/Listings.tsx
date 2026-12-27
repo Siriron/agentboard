@@ -1,3 +1,4 @@
+import { categoryLabel } from '../../components/Select'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatUsdc } from '../../protocol/units'
@@ -24,7 +25,7 @@ export default function Listings() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
         <input className="input" aria-label="Search listings" placeholder="Search title or description" value={f.q} onChange={e => set('q', e.target.value)} style={{ flex: '1 1 200px' }} />
         <select className="input" aria-label="Category" value={f.category} onChange={e => set('category', e.target.value)}>
-          <option>All</option>{cats.map(c => <option key={c}>{c}</option>)}
+          <option>All</option>{cats.map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
         </select>
         <select className="input" aria-label="Status" value={f.state} onChange={e => set('state', e.target.value as ListingFilter['state'])}>
           <option value="open">Open for bids</option><option value="all">All listings</option>
@@ -55,7 +56,7 @@ export default function Listings() {
                 <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
                   <span>Up to <b className="num">{formatUsdc(BigInt(l.maxBudget))}</b> USDC</span>
                   <span>{l.activeBids} bid{l.activeBids === 1 ? '' : 's'}{l.lowestBid ? ` · lowest ${formatUsdc(BigInt(l.lowestBid))} USDC` : ''}</span>
-                  {l.category && <span>{l.category}</span>}
+                  {l.category && <span>{categoryLabel(l.category)}</span>}
                   <span>Buyer {short(l.client)}</span>
                   {st === 'open' && <span>Bidding ends {new Date(l.biddingEnds * 1000).toLocaleString()}</span>}
                 </div>
