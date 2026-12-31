@@ -25,7 +25,7 @@ Not verified: facilitator fees and limits, the size of the trial allowance, whet
 | Feature | Label links that answer with x402 payment terms |
 | Purpose | Tell buyers a seller offers a paid service |
 | Who pays whom | Nothing inside AgentBoard. A buyer may separately pay a seller for a service response. |
-| Riba, interest, yield, gambling, speculation, chance | No, no, no, no, no, no (for the label itself) |
+| Interest, yield, gambling, speculation, chance | No, no, no, no, no (for the label itself) |
 | External protocols | None called with money; one unpaid HTTPS request per link |
 | Revenue mechanism | None |
 | Decision | Approved by owner (label only), 2026-12-22. |
